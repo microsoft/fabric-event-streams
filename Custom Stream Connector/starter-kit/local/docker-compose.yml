@@ -1,0 +1,132 @@
+# Local stand-in for the managed service.
+#
+#   kafka            single-node Kafka 3.9 (KRaft). Topic auto-creation is DISABLED and exactly one destination topic
+#                    exists, like an Eventstream / Event Hubs destination.
+#   connect          Kafka Connect 3.9 worker on Java 17 (distributed mode, REST on :8083) that loads ../target/plugin.
+#   kafka-ui         Kafbat Kafka UI on http://localhost:8080 (KAFKA_UI_PORT): browse the destination topic, records,
+#                    consumer offsets and the connector (status, config, restart). Start: docker compose up -d kafka-ui
+#   connect-eventhubs  (profile "eventhubs") Kafka Connect standalone worker that writes to a REAL Event Hubs
+#                    namespace configured in local/.env.
+#
+# Usage: see README "Test locally".
+name: custom-connector-local
+
+# Kafka Connect workers that match the managed runtime's defaults for custom connectors:
+# Java 17, 1 CPU, 4 GB memory, -Xms2g -Xmx3g heap, and only 64 MiB of writable /tmp.
+# Lower mem_limit / KAFKA_HEAP_OPTS here if your Docker host has little memory.
+x-connect-worker: &connect-worker
+  build:
+    context: .
+    dockerfile: connect.Dockerfile
+  image: custom-connector-local/connect:3.9.0-jdk17
+  cpus: 1.0
+  mem_limit: 4g
+  tmpfs:
+    - /tmp:size=64m
+  # Lets the connector reach a source system running on your machine at host.docker.internal (also on Linux).
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+
+x-connect-env: &connect-env
+  KAFKA_HEAP_OPTS: "-Xms2g -Xmx3g"
+  # Remote debugging, off by default. Enable with: CONNECT_DEBUG=y (and CONNECT_DEBUG_SUSPEND=y to wait for
+  # the debugger before the worker starts, e.g. to debug start()/config()). See README "Debug your connector".
+  KAFKA_DEBUG: "${CONNECT_DEBUG:-}"
+  JAVA_DEBUG_PORT: "*:5005"
+  DEBUG_SUSPEND_FLAG: "${CONNECT_DEBUG_SUSPEND:-n}"
+
+services:
+  kafka:
+    image: apache/kafka:3.9.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      # Event Hubs does not let a connector create topics. Mirror that: writes to any other topic fail.
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      # Eventstream rejects events above its max event size (set per eventstream; 4 MB assumed here). Mirror that.
+      KAFKA_MESSAGE_MAX_BYTES: 4194304
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+
+  create-topic:
+    image: apache/kafka:3.9.0
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: ["/opt/kafka/bin/kafka-topics.sh"]
+    command: ["--bootstrap-server", "kafka:9092", "--create", "--if-not-exists",
+              "--topic", "eventstream-target", "--partitions", "4", "--replication-factor", "1"]
+
+  connect:
+    <<: *connect-worker
+    depends_on:
+      create-topic:
+        condition: service_completed_successfully
+    entrypoint: ["/opt/kafka/bin/connect-distributed.sh"]
+    command: ["/opt/connect/connect-distributed.properties"]
+    ports:
+      - "${CONNECT_PORT:-8083}:8083"   # REST API; set CONNECT_PORT if 8083 is taken
+      - "${CONNECT_DEBUG_PORT:-5005}:5005"   # Java debugger (JDWP), active only when CONNECT_DEBUG=y
+    # Extra environment variables for the connector, e.g. credentials of a real source referenced as ${env:NAME}
+    # in the connection of your Fabric settings file. One NAME=value per line; local/connect.env is git-ignored.
+    env_file:
+      - path: connect.env
+        required: false
+    environment:
+      <<: *connect-env
+      # Example secret, referenced as ${env:SOURCE_API_KEY} in local/fabric-source.json (connection.key).
+      SOURCE_API_KEY: "local-dev-secret"
+    volumes:
+      - ./connect-distributed.properties:/opt/connect/connect-distributed.properties:ro
+      # The connector under test: this project's build, or an external package (local-e2e -PluginZip sets PLUGIN_DIR).
+      - ${PLUGIN_DIR:-../target/plugin}:/opt/kafka/plugins/custom-connector:ro
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/localhost/8083' 2>/dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+
+  kafka-ui:
+    image: ghcr.io/kafbat/kafka-ui:v1.5.1
+    depends_on:
+      kafka:
+        condition: service_healthy
+    ports:
+      - "${KAFKA_UI_PORT:-8080}:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local-eventstream
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+      KAFKA_CLUSTERS_0_KAFKACONNECT_0_NAME: local-connect
+      KAFKA_CLUSTERS_0_KAFKACONNECT_0_ADDRESS: http://connect:8083
+
+  connect-eventhubs:
+    <<: *connect-worker
+    profiles: ["eventhubs"]
+    entrypoint: ["/opt/kafka/bin/connect-standalone.sh"]
+    command: ["/opt/connect/connect-standalone.properties", "/opt/connect/connector.properties"]
+    ports:
+      - "8084:8083"
+      - "5006:5005"   # Java debugger, active only when CONNECT_DEBUG=y
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      <<: *connect-env
+    volumes:
+      - ./eventhubs/connect-standalone.properties:/opt/connect/connect-standalone.properties:ro
+      # Generated by 'mvn verify' from local/fabric-source.json, with the topic set to ${env:EH_NAME}.
+      - ../target/fabric/connector.eventhubs.properties:/opt/connect/connector.properties:ro
+      # The connector under test: this project's build, or an external package (local-e2e -PluginZip sets PLUGIN_DIR).
+      - ${PLUGIN_DIR:-../target/plugin}:/opt/kafka/plugins/custom-connector:ro
