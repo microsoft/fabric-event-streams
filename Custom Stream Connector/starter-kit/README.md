@@ -95,7 +95,7 @@ The service runs your connector on a managed Kafka Connect 3.9 cluster and write
 | 9 | **Do not bundle Kafka.** Kafka Connect, Kafka clients and SLF4J are provided by the runtime; bundled copies cause class conflicts. | Keep them `<scope>provided</scope>`. The e2e script checks the package. |
 | 10 | **Loadable in isolation.** The service loads your package in an isolated class loader, instantiates the connector with its no-arg constructor and calls `config()`. | Register the class in `META-INF/services/org.apache.kafka.connect.source.SourceConnector`. No I/O in constructors, static initializers or `config()`. |
 | 11 | **Your `ConfigDef` becomes the configuration form in Fabric.** On upload, Fabric reads `config()` and pre-fills the form (labels, descriptions, types, defaults, groups); the author can then polish it. | Keep config keys few, clear and documented; give everything else sensible defaults. Validators are not shown in the form, but your `ConfigDef` still enforces them at startup. See [Design the connector settings](#design-the-connector-settings). |
-| 12 | **Secrets and connection details come from a Fabric connection**: server (always required), username + password, or API key. They reach your connector through system property mappings, or the `${server}`, `${username}`, `${password}`, `${key}` variables. | Design your config so that endpoint and credentials are separate keys that take the raw value. Declare credentials as `ConfigDef.Type.PASSWORD`. Never log config values. |
+| 12 | **Secrets and connection details come from a Fabric connection**: server (always required), username + password, or API key. They reach your connector through the `${server}`, `${username}`, `${password}` and `${key}` variables in Configurations. | Design your config so that endpoint and credentials are separate keys that take the raw value. Declare credentials as `ConfigDef.Type.PASSWORD`. Never log config values. |
 | 13 | **Reserved config keys.** The service sets converters, `tasks.max`, producer settings and its own `azure.connector.*` keys. | Your connector must not define or rely on: `name`, `connector.class`, `tasks.max`, `key.converter*`, `value.converter*`, `header.converter*`, `transforms*`, `predicates*`, `errors.*`, `topic.creation.*`, `producer.override.*`, `consumer.override.*`, `admin.override.*`, `azure.connector.*`. (Users may still set `tasks.max` and the JSON converter options in Configurations; see rows 14 and 17.) |
 | 14 | **Record shape must match the package's Data converter component.** Fabric picks the value converter from the package's *Data converter component* setting: **JSON** → `JsonConverter`, **None** (the default) → `ByteArrayConverter` pass-through. | Decide per source and declare it in `RecordFactory.DATA_CONVERTER`. See [Choose the output format](#choose-the-output-format). |
 | 15 | **Configuration errors surface at startup.** Kafka Connect validates the configuration with your `ConfigDef` and `validate()`. | Report problems as errors on `ConfigValue`s with actionable messages (see `StarterSourceConnector.validate`). Never throw from `validate()`. Keep it fast. |
@@ -296,9 +296,9 @@ The local environment (`local/docker-compose.yml`) emulates the service where it
 | Worker resources: 1 CPU, 4 GB memory, `-Xms2g -Xmx3g` heap, 64 MiB writable `/tmp` | Same limits on the `connect` container |
 | Worker settings (converters, producer/consumer timeouts, offset flush interval, 32 MB producer request size) | `local/connect-distributed.properties` |
 | One destination topic, no topic creation, max event size | Broker with auto-creation off, only `eventstream-target`, `message.max.bytes` 4 MB |
-| Fabric settings → connector config: Data converter component, system properties, connection variables, `${es_topic}`, dropped empty values, `tasks.max` (1 unless set in Configurations) | `local/fabric-source.json`, processed by `FabricSourceEmulator` during `mvn verify` |
+| Fabric settings → connector config: Data converter component, connection variables, `${es_topic}`, dropped empty values, `tasks.max` (1 unless set in Configurations) | `local/fabric-source.json`, processed by `FabricSourceEmulator` during `mvn verify` |
 
-**`local/fabric-source.json` is the one place to configure the connector locally**, and it contains exactly what you will set in Fabric: the package's Data converter component and system properties, the connection, and the configurations. `mvn verify` converts it into the Kafka Connect config the service would create (`target/fabric/connector.local.json`), and writes `target/fabric/fabric-settings.md`, a sheet of the settings to enter in Fabric. The end-to-end scripts print this sheet when they pass. The build fails on settings that would silently misbehave in Fabric, for example `Bearer ${key}` (variables only work as the entire value), `${password}` with an API key connection, `${env:...}` in configurations, or no topic at all.
+**`local/fabric-source.json` is the one place to configure the connector locally**, and it contains exactly what you will set in Fabric: the package's Data converter component, the connection, and the configurations. `mvn verify` converts it into the Kafka Connect config the service would create (`target/fabric/connector.local.json`), and writes `target/fabric/fabric-settings.md`, a sheet of the settings to enter in Fabric. The end-to-end scripts print this sheet when they pass. The build fails on settings that would silently misbehave in Fabric, for example `Bearer ${key}` (variables only work as the entire value), `${password}` with an API key connection, `${env:...}` in configurations, or no topic at all.
 
 Fabric creates custom connectors with **one task** unless `tasks.max` is added to Configurations, and the local environment does the same. To test with more tasks, add `{ "key": "tasks.max", "value": "3" }` to `configurations` in `fabric-source.json`, and add the same entry in Fabric. The unit tests check task splitting either way. Optional JSON converter options (`value.converter.schemas.enable`, `value.converter.decimal.format`) are set the same way.
 
@@ -333,7 +333,7 @@ Before you ship, also check by hand:
 You can run the same Fabric settings emulation and checks on a connector you did not build with this kit: an open-source connector, a vendor's connector, or one built in another repository. No kit code changes are needed, and the kit's own code is not built or tested in this mode.
 
 1. Get the zip you plan to upload to Fabric, as it is. Fabric takes the JARs from anywhere in the zip, so the common `name/lib/*.jar` layout of downloadable connectors (for example from Confluent Hub) works without repackaging.
-2. Write its Fabric settings in **your own file** in the format of [`local/fabric-source.json`](local/fabric-source.json), so the kit's sample stays as it is: the connector's `className`, the Data converter component, system properties, connection and configurations. Use the connector's documentation for its configuration keys. The topic key must be mapped to the **Topic** system property or set to `${es_topic}`.
+2. Write its Fabric settings in **your own file** in the format of [`local/fabric-source.json`](local/fabric-source.json), so the kit's sample stays as it is: the connector's `className`, the Data converter component, connection and configurations. Use the connector's documentation for its configuration keys. Set the topic key to `${es_topic}`.
 3. Put the source's credentials in `local/connect.env` (git-ignored, one `NAME=value` per line) and reference them in the settings file's `connection` as `${env:NAME}`, exactly like the kit's `SOURCE_API_KEY`. The `connect` container loads this file, so the secrets never go into the settings file.
 4. Run:
 
@@ -430,7 +430,7 @@ Resetting offsets is also the way to test "first start" behaviour (`fetch` with 
 
 ### Reproducing a problem seen in Fabric
 
-1. Put the same **Data converter component**, **system properties**, **connection** and **Configurations** as in Fabric into `local/fabric-source.json` (secrets as `${env:...}` in `connection`), and test the same package (the zip you uploaded, with [`--plugin-zip`](#test-an-existing-connector-package)) or code version.
+1. Put the same **Data converter component**, **connection** and **Configurations** as in Fabric into `local/fabric-source.json` (secrets as `${env:...}` in `connection`), and test the same package (the zip you uploaded, with [`--plugin-zip`](#test-an-existing-connector-package)) or code version.
 2. Point the connector at the real source, if it is reachable from your machine.
 3. To also test the destination side (authentication, size limits, throttling), use the [Event Hubs profile](#end-to-end-with-a-real-event-hubs-namespace-optional).
 
@@ -484,23 +484,20 @@ Users never see these. Get them right for every version:
 | **Connector class** | Filled in from the package | Check that it is your connector class (the `className` in `local/fabric-source.json`). |
 | **Data converter component** | **JSON** (JsonConverter) if `RecordFactory.DATA_CONVERTER = JSON`; **None** (ByteArrayConverter, pass-through, the default) if `PASS_THROUGH` | A mismatch fails at runtime or garbles the data. See [Choose the output format](#choose-the-output-format). |
 | **Support data preview** | No (the default) unless previewing is harmless for your source | See [Data preview](#data-preview) below. |
-| **System properties** | Map your keys to `Topic`, `Server`, `Username`, `Password`, `Key` (below) | Users don't have to type `${...}` variables. |
 
-### System properties: let the platform fill in topic and credentials
+### Prefill the topic and credentials with default values
 
-Map a config key to a system property, and Fabric hides that key from the user's form and sets it at deploy time from the eventstream and the selected connection. For this kit:
+Your connector receives the eventstream's topic and the connection's server and credentials through the system variables `${es_topic}`, `${server}`, `${username}`, `${password}` and `${key}`. In the designer, set them as the **Default value** of the matching user-facing settings. The Connect wizard then shows them already filled in, so users only enter the source-specific settings. For this kit:
 
-| Config key | System property | Filled with |
-|------------|-----------------|-------------|
-| `topic` | Topic | The eventstream's topic (same as `${es_topic}`) |
-| `source.endpoint` | Server | The connection's server |
-| `source.api.key` | Key | The connection's API key |
+| Setting (key) | Default value |
+|---------------|---------------|
+| `topic` | `${es_topic}` |
+| `source.endpoint` | `${server}` |
+| `source.api.key` | `${key}` |
 
-(For username/password sources, map those keys to Username and Password.)
+(For username/password sources, use `${username}` and `${password}`.) `target/fabric/fabric-settings.md` lists these defaults for your connector.
 
-With these mappings, users only fill in the source-specific settings (here `source.partitions` and the optional tuning keys). Every way of adding the source (UI or REST API) gets the mapped values. A value a user enters for a mapped key is replaced. This removes the most common mistakes: a missing `topic`, a misspelled variable, a secret typed in clear text.
-
-Mappings take the entire value, the same as the `${server}`/`${username}`/`${password}`/`${key}` variables. Design keys that take the raw server address or credential, not e.g. `jdbc:` + server.
+Users can still see and change these fields, so say in each field's tooltip to keep the default. The variables are replaced only when they are the entire value: design keys that take the raw server address or credential, not e.g. `jdbc:` + server.
 
 ### Data preview
 
@@ -528,13 +525,7 @@ You can rename labels, edit descriptions, reorder fields, add placeholder text, 
 1. In Real-Time hub, select your connector's tile (or **Connect** on the custom stream connector item).
 2. Create or select a **connection**. Its server, username/password or API key become the `${server}`, `${username}`, `${password}` and `${key}` variables.
 3. **ClassName**: the fully-qualified connector class, e.g. `com.example.connector.StarterSourceConnector`.
-4. **Configurations**: the form designed in [Design the connector settings](#design-the-connector-settings). With the system property mappings in place, only the source-specific keys are left, e.g.:
-
-   | Key | Value |
-   |-----|-------|
-   | `source.partitions` | `p0,p1,p2` |
-
-   Without mappings, also enter the mapped keys yourself, using the system variables:
+4. **Configurations**: the form designed in [Design the connector settings](#design-the-connector-settings). With the [default values](#prefill-the-topic-and-credentials-with-default-values) set, the topic and credential fields are already filled in and only the source-specific keys need input, e.g. `source.partitions` = `p0,p1,p2`. Without default values, enter the variables yourself:
 
    | Key | Value |
    |-----|-------|
@@ -626,8 +617,8 @@ The `CustomStreamConnector` source in `eventstream.json`:
 
 Differences from the Fabric UI:
 
-- **`ClassName` is required.** The UI discovers it from the package; the API does not. The script reads it from `local/fabric-source.json` unless you pass `-ClassName`, and sends the same configurations, with `${...}` variables for the mapped keys.
-- **The connector settings cannot be set with the API.** The item definition carries no manifest, so uploaded packages get the defaults: **Data converter component** None (pass-through) and no system property mappings. If `RecordFactory.DATA_CONVERTER` is `JSON`, set **Data converter component** to **JSON** in Fabric after the upload and before you create the eventstream (see [Design the connector settings](#design-the-connector-settings)). Without mappings, pass `topic` and the credential keys as `${...}` variables in `configurations`, as in the example above. Entries for keys that do have a mapping are harmless: the mapped value replaces them.
+- **`ClassName` is required.** The UI discovers it from the package; the API does not. The script reads it from `local/fabric-source.json` unless you pass `-ClassName`, and sends the same configurations, including their `${...}` variables.
+- **The connector settings cannot be set with the API.** The item definition carries no manifest, so uploaded packages get the defaults: **Data converter component** None (pass-through), and no default values for the user-facing settings. If `RecordFactory.DATA_CONVERTER` is `JSON`, set **Data converter component** to **JSON** in Fabric after the upload and before you create the eventstream (see [Design the connector settings](#design-the-connector-settings)). The script passes `topic` and the credential keys as `${...}` variables in `configurations`, from the settings file.
 
 To check the result, call [Get Eventstream Topology](https://learn.microsoft.com/rest/api/fabric/eventstream/topology/get-eventstream-topology) (`GET /v1/workspaces/{workspaceId}/eventstreams/{eventstreamId}/topology`) for the source status, and open the eventstream for the data preview and runtime logs.
 

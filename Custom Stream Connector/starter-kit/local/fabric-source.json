@@ -11,11 +11,6 @@
   "_package_settings": "Custom stream connector item > package version settings",
   "dataConverter": "JSON",
   "dataPreviewSupported": false,
-  "systemProperties": {
-    "topic": "Topic",
-    "source.endpoint": "Server",
-    "source.api.key": "Key"
-  },
 
   "_connection": "The Fabric connection. credentialType: Basic (username/password) or Key (key).",
   "connection": {
@@ -25,11 +20,15 @@
   },
 
   "_configurations": [
-    "The Configurations entered when adding the source. ${es_topic}/${server}/... work as in Fabric.",
+    "The Configurations entered when adding the source. ${es_topic}/${server}/... work as in Fabric. Set the ${...}",
+    "entries as Default value in the settings designer so users get them prefilled.",
     "Optional service settings you can override here: tasks.max (default 1), and with the JSON Data converter component",
     "value.converter.schemas.enable (default true) and value.converter.decimal.format (default BASE64)."
   ],
   "configurations": [
+    { "key": "topic", "value": "${es_topic}" },
+    { "key": "source.endpoint", "value": "${server}" },
+    { "key": "source.api.key", "value": "${key}" },
     { "key": "source.partitions", "value": "p0,p1,p2" },
     { "key": "poll.interval.ms", "value": "500" },
     { "key": "batch.max.records", "value": "100" }

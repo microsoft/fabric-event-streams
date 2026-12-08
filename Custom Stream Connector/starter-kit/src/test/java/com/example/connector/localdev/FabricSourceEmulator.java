@@ -9,7 +9,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -30,7 +29,6 @@ import java.util.regex.Pattern;
  *       with the connection's value. Anywhere else these variables are passed through literally.</li>
  *   <li>{@code ${es_topic}} is replaced anywhere in keys and values.</li>
  *   <li>Entries that resolve to an empty key or value are dropped.</li>
- *   <li>System property mappings replace any user entry for the same key with the connection / topic value.</li>
  *   <li>The service sets {@code tasks.max} (1), the value converter from the Data converter component, and
  *       {@code connector.class}. Configurations can set {@code tasks.max} and the JSON converter options.</li>
  * </ol>
@@ -44,7 +42,6 @@ public final class FabricSourceEmulator {
     private static final Set<String> WHOLE_VALUE_VARIABLES = Set.of("${server}", "${username}", "${password}", "${key}");
     private static final String TOPIC_VARIABLE = "${es_topic}";
     private static final Pattern VARIABLE = Pattern.compile("\\$\\{([^}]*)}");
-    private static final Set<String> SYSTEM_PROPERTY_TYPES = Set.of("None", "Server", "Username", "Password", "Key", "Topic");
 
     /**
      * Service settings that users can set in Configurations: the number of tasks, and the JSON converter options
@@ -114,9 +111,13 @@ public final class FabricSourceEmulator {
         String key = text(connection, "key");
         validateConnection(server, credentialType, username, password, key);
 
-        Map<String, String> systemProperties = systemProperties();
+        if (source.path("systemProperties").size() > 0) {
+            errors.add("systemProperties are not supported: Fabric's settings designer cannot map keys to the connection "
+                    + "or the topic. Put ${es_topic}, ${server}, ${username}, ${password} or ${key} in configurations, "
+                    + "and set them as default values in the designer.");
+        }
         List<Map.Entry<String, String>> properties = new ArrayList<>();
-        boolean topicProvided = systemProperties.containsValue("Topic");
+        boolean topicProvided = false;
 
         for (JsonNode entry : source.path("configurations")) {
             String k = text(entry, "key");
@@ -149,36 +150,11 @@ public final class FabricSourceEmulator {
                         + " connection; Fabric would silently drop it.");
                 continue;
             }
-            if (systemProperties.containsKey(resolvedKey) && !"None".equals(systemProperties.get(resolvedKey))) {
-                warnings.add("Configuration '" + k + "' is also a system property (" + systemProperties.get(resolvedKey)
-                        + "); the system property value replaces it.");
-            }
             properties.add(Map.entry(resolvedKey, resolvedValue));
         }
 
-        for (Map.Entry<String, String> mapping : systemProperties.entrySet()) {
-            if (mapping.getValue().equals("None")) {
-                continue;
-            }
-            String value = switch (mapping.getValue()) {
-                case "Server" -> server;
-                case "Username" -> username;
-                case "Password" -> password;
-                case "Key" -> key;
-                default -> esTopic;
-            };
-            properties.removeIf(p -> p.getKey().equals(mapping.getKey()));
-            if (value == null || value.isEmpty()) {
-                errors.add("System property '" + mapping.getKey() + "' -> " + mapping.getValue() + " has no value with a "
-                        + credentialType + " connection.");
-                continue;
-            }
-            properties.add(Map.entry(mapping.getKey(), value));
-        }
-
         if (!topicProvided) {
-            errors.add("The destination topic is never provided: map your topic key to the Topic system property, "
-                    + "or set it to ${es_topic} in configurations.");
+            errors.add("The destination topic is never provided: set your topic key to ${es_topic} in configurations.");
         }
 
         String className = text(source, "className");
@@ -231,21 +207,6 @@ public final class FabricSourceEmulator {
         }
     }
 
-    private Map<String, String> systemProperties() {
-        Map<String, String> mappings = new LinkedHashMap<>();
-        Iterator<Map.Entry<String, JsonNode>> fields = source.path("systemProperties").fields();
-        while (fields.hasNext()) {
-            Map.Entry<String, JsonNode> f = fields.next();
-            String type = f.getValue().asText();
-            if (!SYSTEM_PROPERTY_TYPES.contains(type)) {
-                errors.add("systemProperties." + f.getKey() + " must be one of " + SYSTEM_PROPERTY_TYPES + ", got " + type);
-                continue;
-            }
-            mappings.put(f.getKey(), type);
-        }
-        return mappings;
-    }
-
     /** Flags variables that Fabric would not resolve. */
     private void checkVariables(String k, String v) {
         checkVariables(k, v, k, true);
@@ -266,7 +227,7 @@ public final class FabricSourceEmulator {
                 }
             } else if (variable.startsWith("${env:")) {
                 errors.add("'" + k + "' = '" + v + "': " + variable + " only works locally. In Fabric, secrets come from the "
-                        + "connection: put the env reference in connection.* and use a system property or ${password}/${key}.");
+                        + "connection: put the env reference in connection.* and use ${password} or ${key} in configurations.");
             } else {
                 errors.add("'" + k + "' = '" + v + "': unknown variable " + variable + ".");
             }
@@ -280,7 +241,6 @@ public final class FabricSourceEmulator {
 
     /** The settings to enter in Fabric for this source, as Markdown; {@code sourceName} is the file it came from. */
     public String settingsSheet(String sourceName) {
-        Map<String, String> systemProperties = systemProperties();
         StringBuilder sb = new StringBuilder("# Fabric settings for this connector\n\n");
         sb.append("Generated from `").append(sourceName).append("`, the configuration tested locally.\n\n");
 
@@ -288,7 +248,6 @@ public final class FabricSourceEmulator {
         sb.append("| Setting | Value |\n|---|---|\n");
         sb.append("| Data converter component | **").append(text(source, "dataConverter")).append("** |\n");
         sb.append("| Support data preview | ").append(source.path("dataPreviewSupported").asBoolean(false) ? "Yes" : "No").append(" |\n");
-        systemProperties.forEach((k, t) -> sb.append("| System property `").append(k).append("` | ").append(t).append(" |\n"));
 
         JsonNode connection = source.path("connection");
         sb.append("\n## 2. Connection\n\n");
@@ -299,29 +258,18 @@ public final class FabricSourceEmulator {
         sb.append("\n## 3. Add the source to an eventstream\n\n");
         sb.append("ClassName: `").append(text(source, "className")).append("`\n\n");
         sb.append("Configurations:\n\n| Key | Value |\n|---|---|\n");
+        List<String> defaults = new ArrayList<>();
         for (JsonNode entry : source.path("configurations")) {
-            // A None mapping means the platform does NOT fill the key, so the user still has to enter it.
-            String mapped = systemProperties.get(text(entry, "key"));
-            if (mapped == null || mapped.equals("None")) {
-                sb.append("| `").append(text(entry, "key")).append("` | `").append(text(entry, "value")).append("` |\n");
+            String value = text(entry, "value");
+            sb.append("| `").append(text(entry, "key")).append("` | `").append(value).append("` |\n");
+            if (value != null && VARIABLE.matcher(value).find()) {
+                defaults.add("| `" + text(entry, "key") + "` | `" + value + "` |");
             }
         }
-        if (!systemProperties.isEmpty()) {
-            sb.append("\nIf the system properties above are not set (for example when deploying with the REST API), also add:\n\n");
-            sb.append("| Key | Value |\n|---|---|\n");
-            systemProperties.forEach((k, t) -> {
-                String variable = switch (t) {
-                    case "Topic" -> "${es_topic}";
-                    case "Server" -> "${server}";
-                    case "Username" -> "${username}";
-                    case "Password" -> "${password}";
-                    case "Key" -> "${key}";
-                    default -> null;
-                };
-                if (variable != null) {
-                    sb.append("| `").append(k).append("` | `").append(variable).append("` |\n");
-                }
-            });
+        if (!defaults.isEmpty()) {
+            sb.append("\nIn the settings designer, set these as the **Default value** of the matching settings, so that the ")
+                    .append("Connect wizard shows them already filled in:\n\n| Key | Default value |\n|---|---|\n");
+            defaults.forEach(d -> sb.append(d).append("\n"));
         }
         return sb.toString();
     }

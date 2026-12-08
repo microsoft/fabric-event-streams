@@ -180,16 +180,10 @@ if (-not $ClassName) {
 }
 Write-Host "ClassName: $ClassName"
 
-# Same configuration as tested locally (the settings file). The REST API cannot set the package's system
-# property mappings, so mapped keys are sent with the equivalent ${...} variable. As in Fabric and the emulator,
-# a mapping wins over a configuration entry for the same key, so mappings are applied last.
-$variables = @{ Topic = '${es_topic}'; Server = '${server}'; Username = '${username}'; Password = '${password}'; Key = '${key}' }
+# Same configuration as tested locally (the settings file), including its ${...} variables.
 $settings = [ordered]@{}
 foreach ($entry in $Source.configurations) { $settings[$entry.key] = $entry.value }
 foreach ($key in $Configurations.Keys) { $settings[$key] = [string]$Configurations[$key] }
-foreach ($mapping in $Source.systemProperties.PSObject.Properties) {
-    if ($variables.ContainsKey($mapping.Value)) { $settings[$mapping.Name] = $variables[$mapping.Value] }
-}
 $configList = @(@{ key = 'ClassName'; value = $ClassName })
 $configList += $settings.Keys | ForEach-Object { @{ key = $_; value = $settings[$_] } }
 
