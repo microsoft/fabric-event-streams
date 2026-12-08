@@ -18,6 +18,10 @@ This folder contains templates for defining Eventstream items in the API body, a
 
 This folder contains end to end examples of sending data to an eventstream.
 
+### Custom Stream Connector
+
+This folder contains a starter kit for building, testing locally and deploying Kafka Connect source connectors as Eventstream custom stream connectors, including a local environment that emulates the Eventstream runtime and instructions for AI coding agents.
+
 ### References
 
 This folder contains supplementary materials and reference documents relevant to Microsoft Fabric Eventstream. Includes items such as the Certificate Authority (CA) list and other supporting documentation.

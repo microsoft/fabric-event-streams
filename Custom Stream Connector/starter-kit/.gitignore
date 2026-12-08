@@ -1,0 +1,6 @@
+target/
+local/.env
+*.iml
+.idea/
+.vscode/
+local/connect.env

@@ -1,0 +1,287 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <!-- TODO(you): rename groupId / artifactId / Java package to your own. -->
+    <groupId>com.example</groupId>
+    <artifactId>starter-source-connector</artifactId>
+    <version>1.0.0</version>
+    <packaging>jar</packaging>
+
+    <name>Custom Source Connector Starter Kit</name>
+    <description>Boilerplate Kafka Connect source connector for Fabric Eventstream / Azure Messaging Connectors custom connectors.</description>
+
+    <properties>
+        <!-- Must match the managed runtime. Do not change unless the service runtime changes. -->
+        <maven.compiler.release>17</maven.compiler.release>
+        <kafka.version>3.9.0</kafka.version>
+        <slf4j.version>1.7.36</slf4j.version>
+        <junit.version>5.10.2</junit.version>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <!-- The package that the Fabric emulation and package checks run against, and the Fabric settings used. -->
+        <package.zip>${project.build.directory}/${project.artifactId}-${project.version}.zip</package.zip>
+        <fabric.source>local/fabric-source.json</fabric.source>
+    </properties>
+
+    <dependencies>
+        <!--
+          Kafka Connect / Kafka clients / SLF4J are PROVIDED by the managed runtime.
+          Keep them in "provided" scope so they are NOT bundled into your package;
+          bundling them causes class conflicts at runtime.
+        -->
+        <dependency>
+            <groupId>org.apache.kafka</groupId>
+            <artifactId>connect-api</artifactId>
+            <version>${kafka.version}</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
+            <version>${slf4j.version}</version>
+            <scope>provided</scope>
+        </dependency>
+
+        <!--
+          Add the client libraries for YOUR data source here with the default (compile) scope,
+          e.g. a JDBC driver or an HTTP/SDK client. They are bundled into the package.
+        -->
+
+        <!-- Test dependencies -->
+        <dependency>
+            <groupId>org.apache.kafka</groupId>
+            <artifactId>connect-json</artifactId>
+            <version>${kafka.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <!-- Only for ByteArrayConverter in tests; provided by the runtime in production. -->
+            <groupId>org.apache.kafka</groupId>
+            <artifactId>connect-runtime</artifactId>
+            <version>${kafka.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>${junit.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-simple</artifactId>
+            <version>${slf4j.version}</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.13.0</version>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.2.5</version>
+            </plugin>
+            <plugin>
+                <!-- Runs *IT tests against the built upload zip during "mvn verify". -->
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-failsafe-plugin</artifactId>
+                <version>3.2.5</version>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>integration-test</goal>
+                            <goal>verify</goal>
+                        </goals>
+                        <configuration>
+                            <systemPropertyVariables>
+                                <!-- The exact package built now; never pick up a zip left over from an older version. -->
+                                <package.zip>${package.zip}</package.zip>
+                                <fabric.source>${fabric.source}</fabric.source>
+                            </systemPropertyVariables>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <version>3.4.1</version>
+                <configuration>
+                    <archive>
+                        <manifest>
+                            <!-- Exposes the version to Connector#version(). -->
+                            <addDefaultImplementationEntries>true</addDefaultImplementationEntries>
+                        </manifest>
+                    </archive>
+                </configuration>
+            </plugin>
+            <plugin>
+                <!--
+                  Turns local/fabric-source.json (what you set in Fabric) into the Kafka Connect config the service
+                  would create, in target/fabric/, and fails the build on settings that would not work in Fabric.
+                -->
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <version>3.5.0</version>
+                <executions>
+                    <execution>
+                        <id>fabric-source-emulation</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>java</goal>
+                        </goals>
+                        <configuration>
+                            <mainClass>com.example.connector.localdev.FabricSourceEmulator</mainClass>
+                            <classpathScope>test</classpathScope>
+                            <arguments>
+                                <argument>${fabric.source}</argument>
+                                <argument>target/fabric</argument>
+                                <argument>${package.zip}</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <!-- target/plugin must match the package exactly: drop JARs left over from an earlier build. -->
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-antrun-plugin</artifactId>
+                <version>3.1.0</version>
+                <executions>
+                    <execution>
+                        <id>clean-plugin-dir</id>
+                        <phase>prepare-package</phase>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
+                        <configuration>
+                            <target>
+                                <delete dir="${project.build.directory}/plugin"/>
+                            </target>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-assembly-plugin</artifactId>
+                <version>3.7.1</version>
+                <executions>
+                    <!-- target/<artifactId>-<version>.zip : the file you upload to Fabric. -->
+                    <execution>
+                        <id>upload-package</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>single</goal>
+                        </goals>
+                        <configuration>
+                            <descriptors>
+                                <descriptor>src/assembly/package.xml</descriptor>
+                            </descriptors>
+                            <formats>
+                                <format>zip</format>
+                            </formats>
+                            <finalName>${project.artifactId}-${project.version}</finalName>
+                            <appendAssemblyId>false</appendAssemblyId>
+                            <attach>false</attach>
+                        </configuration>
+                    </execution>
+                    <!-- target/plugin/ : the same content, unpacked, mounted by the local Kafka Connect worker. -->
+                    <execution>
+                        <id>local-plugin-dir</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>single</goal>
+                        </goals>
+                        <configuration>
+                            <descriptors>
+                                <descriptor>src/assembly/package.xml</descriptor>
+                            </descriptors>
+                            <formats>
+                                <format>dir</format>
+                            </formats>
+                            <finalName>plugin</finalName>
+                            <appendAssemblyId>false</appendAssemblyId>
+                            <attach>false</attach>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+
+    <profiles>
+        <!--
+          Check a connector package you did NOT build here (open-source or third-party) without changing this project:
+            mvn verify -Dpackage.zip=/path/to/connector.zip -Dfabric.source=/path/to/fabric-source.json
+          Runs only the Fabric settings emulation (FabricSourceEmulator) and the package checks (PackageDiscoveryIT)
+          against that zip, with the service's rules: JARs may be in folders; bundled Kafka/SLF4J JARs are warnings.
+          This project's unit tests and its own package are skipped, and target/plugin is untouched.
+          scripts/local-e2e.ps1 -PluginZip and local-e2e.sh with the plugin-zip option run this and then the local end-to-end test.
+        -->
+        <profile>
+            <id>external-package</id>
+            <activation>
+                <property>
+                    <name>package.zip</name>
+                </property>
+            </activation>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <skipTests>true</skipTests>
+                        </configuration>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-failsafe-plugin</artifactId>
+                        <configuration>
+                            <systemPropertyVariables>
+                                <!-- Check the zip like the service does; report packaging hygiene as warnings. -->
+                                <package.external>true</package.external>
+                            </systemPropertyVariables>
+                        </configuration>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-assembly-plugin</artifactId>
+                        <configuration>
+                            <skipAssembly>true</skipAssembly>
+                        </configuration>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-antrun-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>clean-plugin-dir</id>
+                                <configuration>
+                                    <target combine.self="override">
+                                        <fail message="package.zip not found: ${package.zip}">
+                                            <condition>
+                                                <not>
+                                                    <available file="${package.zip}"/>
+                                                </not>
+                                            </condition>
+                                        </fail>
+                                    </target>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
+</project>

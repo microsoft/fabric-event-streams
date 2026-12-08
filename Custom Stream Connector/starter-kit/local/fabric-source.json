@@ -1,0 +1,37 @@
+{
+  "_comment": [
+    "What you set in Fabric for this connector. The local tests run exactly this, after the same processing Fabric",
+    "Eventstream applies (see FabricSourceEmulator). 'mvn verify' writes the Kafka Connect config to",
+    "target/fabric/ and the settings to enter in Fabric to target/fabric/fabric-settings.md.",
+    "Secrets: never put real secrets here. Reference environment variables in connection.* (resolved locally only)."
+  ],
+
+  "className": "com.example.connector.StarterSourceConnector",
+
+  "_package_settings": "Custom stream connector item > package version settings",
+  "dataConverter": "JSON",
+  "dataPreviewSupported": false,
+  "systemProperties": {
+    "topic": "Topic",
+    "source.endpoint": "Server",
+    "source.api.key": "Key"
+  },
+
+  "_connection": "The Fabric connection. credentialType: Basic (username/password) or Key (key).",
+  "connection": {
+    "server": "demo://local",
+    "credentialType": "Key",
+    "key": "${env:SOURCE_API_KEY}"
+  },
+
+  "_configurations": [
+    "The Configurations entered when adding the source. ${es_topic}/${server}/... work as in Fabric.",
+    "Optional service settings you can override here: tasks.max (default 1), and with the JSON Data converter component",
+    "value.converter.schemas.enable (default true) and value.converter.decimal.format (default BASE64)."
+  ],
+  "configurations": [
+    { "key": "source.partitions", "value": "p0,p1,p2" },
+    { "key": "poll.interval.ms", "value": "500" },
+    { "key": "batch.max.records", "value": "100" }
+  ]
+}
