@@ -31,9 +31,8 @@ import java.util.regex.Pattern;
  *   <li>{@code ${es_topic}} is replaced anywhere in keys and values.</li>
  *   <li>Entries that resolve to an empty key or value are dropped.</li>
  *   <li>System property mappings replace any user entry for the same key with the connection / topic value.</li>
- *   <li>The service then sets, in this order (later wins): {@code tasks.max} (1), {@code azure.connector.*},
- *       the value converter, the configurations, {@code connector.class}. So a configuration entry can raise
- *       {@code tasks.max} or change the JSON converter options.</li>
+ *   <li>The service sets {@code tasks.max} (1), the value converter from the Data converter component, and
+ *       {@code connector.class}. Configurations can set {@code tasks.max} and the JSON converter options.</li>
  * </ol>
  * Patterns that would silently misbehave in Fabric are reported as errors here, so they are caught locally.
  */
@@ -48,8 +47,8 @@ public final class FabricSourceEmulator {
     private static final Set<String> SYSTEM_PROPERTY_TYPES = Set.of("None", "Server", "Username", "Password", "Key", "Topic");
 
     /**
-     * Service-set keys that a Configurations entry may override (the service merges configurations after its own
-     * values): the number of tasks, and the JSON converter options when the Data converter component is JSON.
+     * Service settings that users can set in Configurations: the number of tasks, and the JSON converter options
+     * when the Data converter component is JSON.
      */
     static final Set<String> SUPPORTED_OVERRIDES =
             Set.of("tasks.max", "value.converter.schemas.enable", "value.converter.decimal.format");
@@ -189,20 +188,16 @@ public final class FabricSourceEmulator {
 
         Map<String, String> config = new LinkedHashMap<>();
         config.put("tasks.max", "1");
-        config.put("azure.connector.resourceId",
-                "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/local/providers/Microsoft.MessagingConnectors/connectors/local");
-        config.put("azure.connector.type", "CustomConnectorSource");
         putConverter(config);
         for (Map.Entry<String, String> p : properties) {
             boolean overridesService = config.containsKey(p.getKey())
                     || p.getKey().startsWith("value.converter") || p.getKey().startsWith("azure.connector.");
             if (overridesService && !SUPPORTED_OVERRIDES.contains(p.getKey())) {
-                warnings.add("Configuration '" + p.getKey() + "' overrides a value set by the service. Avoid platform-reserved keys.");
+                warnings.add("Configuration '" + p.getKey() + "' is a platform-reserved key. Don't set it in Configurations.");
             }
             config.put(p.getKey(), p.getValue());
         }
         config.put("connector.class", className);
-        config.put("azure.connector.network.route.targets", "");
         return config;
     }
 
