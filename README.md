@@ -20,7 +20,7 @@ This folder contains end to end examples of sending data to an eventstream.
 
 ### Custom Stream Connector
 
-This folder contains a starter kit for building, testing locally and deploying Kafka Connect source connectors as Eventstream custom stream connectors, including a local environment that emulates the Eventstream runtime and instructions for AI coding agents.
+This folder contains a starter kit for building, testing locally and deploying Kafka Connect source connectors as Eventstream custom stream connectors, including a local environment that emulates the Eventstream runtime and instructions for AI coding agents. It also contains a complete example built with the kit: a connector that streams earthquakes from the public USGS event service.
 
 ### References
 

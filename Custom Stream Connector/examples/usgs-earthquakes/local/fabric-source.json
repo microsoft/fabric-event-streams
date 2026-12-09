@@ -1,0 +1,37 @@
+{
+  "_comment": [
+    "What you set in Fabric for this connector. The local tests run exactly this, after the same processing Fabric",
+    "Eventstream applies (see FabricSourceEmulator). 'mvn verify' writes the Kafka Connect config to",
+    "target/fabric/ and the settings to enter in Fabric to target/fabric/fabric-settings.md.",
+    "Secrets: never put real secrets here. Reference environment variables in connection.* (resolved locally only)."
+  ],
+
+  "className": "com.contoso.earthquake.UsgsEarthquakeSourceConnector",
+
+  "_package_settings": "Custom stream connector item > package version settings",
+  "dataConverter": "JSON",
+  "dataPreviewSupported": true,
+
+  "_connection": "Locally the demo source (synthetic quakes in USGS GeoJSON shape). In Fabric the server is https://earthquake.usgs.gov. USGS needs no authentication, but Fabric connections need credentials, so use placeholders.",
+  "connection": {
+    "server": "demo://local",
+    "credentialType": "Basic",
+    "username": "anonymous",
+    "password": "none"
+  },
+
+  "_configurations": [
+    "The Configurations entered when adding the source. ${es_topic}/${server}/... work as in Fabric. Set the ${...}",
+    "entries as Default value in the settings designer so users get them prefilled.",
+    "value.converter.schemas.enable=false makes each event the plain earthquake object, without the schema envelope."
+  ],
+  "configurations": [
+    { "key": "topic", "value": "${es_topic}" },
+    { "key": "source.endpoint", "value": "${server}" },
+    { "key": "regions", "value": "global,conus,japan" },
+    { "key": "min.magnitude", "value": "1.0" },
+    { "key": "start.lookback.minutes", "value": "1440" },
+    { "key": "poll.interval.ms", "value": "30000" },
+    { "key": "value.converter.schemas.enable", "value": "false" }
+  ]
+}

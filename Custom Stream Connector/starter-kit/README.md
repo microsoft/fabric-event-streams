@@ -269,6 +269,14 @@ Use SLF4J (`LoggerFactory.getLogger`). Log at INFO for lifecycle events, DEBUG f
 
 > Implement a source connector for **&lt;your system&gt;** in this repository. Read AGENTS.md first. It should read **&lt;what data&gt;** using **&lt;client library / API&gt;**, authenticate with **&lt;auth method&gt;**, and treat **&lt;tables / shards / ...&gt;** as source partitions. Keep the demo client working. Finish only when `mvn verify` and `scripts/local-e2e` pass.
 
+Prompts for the next steps:
+
+> Test the connector package `<zip>` from `<vendor>` with `scripts/local-e2e -PluginZip`. Write its Fabric settings file from the connector's documentation.
+
+> Deploy this connector to Fabric workspace `<workspace-id>` with `scripts/deploy-fabric.ps1`, and tell me which package settings I must set in Fabric.
+
+For a complete prompt and its result, see the [USGS earthquake example](../examples/usgs-earthquakes/README.md#build-this-with-an-ai-agent).
+
 Review the result against [Platform constraints](#platform-constraints) before you ship.
 
 ## Test locally
@@ -575,13 +583,15 @@ Everything in the two previous sections can also be done with the [Fabric REST A
 `scripts/deploy-fabric.ps1` (PowerShell 7, Azure CLI signed in with `az login`) runs the three calls below:
 
 ```powershell
-# Upload only, then set the Data converter component in Fabric if your connector uses JSON (see the note below)
-./scripts/deploy-fabric.ps1 -WorkspaceId <workspace-id> -ConnectorName 'My connector' -SkipEventstream
+# Upload, then create the connection and the eventstream
+./scripts/deploy-fabric.ps1 -WorkspaceId <workspace-id> -ConnectorName 'My connector' `
+    -Server https://api.contoso.com -AuthType Key -ApiKey (Read-Host -AsSecureString 'API key') `
+    -EventstreamName my_eventstream -Configurations @{ 'source.partitions' = 'p0,p1,p2' }
 
-# Create the connection and the eventstream for the uploaded item
+# Create the connection and the eventstream for an item that is already uploaded
 ./scripts/deploy-fabric.ps1 -WorkspaceId <workspace-id> -ItemId <item-id> `
     -Server https://api.contoso.com -AuthType Key -ApiKey (Read-Host -AsSecureString 'API key') `
-    -EventstreamName my-eventstream -Configurations @{ 'source.partitions' = 'p0,p1,p2' }
+    -EventstreamName my_eventstream -Configurations @{ 'source.partitions' = 'p0,p1,p2' }
 ```
 
 Run it from a PowerShell 7 session (not `pwsh -File`) so that `-Credential` and `-ApiKey` are passed as objects and secrets never appear on the command line. Run `Get-Help scripts/deploy-fabric.ps1 -Full` for all parameters.
@@ -618,7 +628,7 @@ The `CustomStreamConnector` source in `eventstream.json`:
 Differences from the Fabric UI:
 
 - **`ClassName` is required.** The UI discovers it from the package; the API does not. The script reads it from `local/fabric-source.json` unless you pass `-ClassName`, and sends the same configurations, including their `${...}` variables.
-- **The connector settings cannot be set with the API.** The item definition carries no manifest, so uploaded packages get the defaults: **Data converter component** None (pass-through), and no default values for the user-facing settings. If `RecordFactory.DATA_CONVERTER` is `JSON`, set **Data converter component** to **JSON** in Fabric after the upload and before you create the eventstream (see [Design the connector settings](#design-the-connector-settings)). The script passes `topic` and the credential keys as `${...}` variables in `configurations`, from the settings file.
+- **The connector settings cannot be set with the API.** The item definition carries no manifest, so uploaded packages get the defaults: **Data converter component** None (pass-through), and no default values for the user-facing settings. An eventstream created with the API does not use the package's Data converter component either: its source runs with `ByteArrayConverter` unless `value.converter` is in `configurations`. When the settings file has `"dataConverter": "JSON"`, the script adds `value.converter` = `org.apache.kafka.connect.json.JsonConverter`. Still set the package settings in Fabric (see [Design the connector settings](#design-the-connector-settings)), for data preview and for sources added in the UI. The script passes `topic` and the credential keys as `${...}` variables in `configurations`, from the settings file.
 
 To check the result, call [Get Eventstream Topology](https://learn.microsoft.com/rest/api/fabric/eventstream/topology/get-eventstream-topology) (`GET /v1/workspaces/{workspaceId}/eventstreams/{eventstreamId}/topology`) for the source status, and open the eventstream for the data preview and runtime logs.
 
