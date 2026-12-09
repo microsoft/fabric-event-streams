@@ -269,6 +269,14 @@ Use SLF4J (`LoggerFactory.getLogger`). Log at INFO for lifecycle events, DEBUG f
 
 > Implement a source connector for **&lt;your system&gt;** in this repository. Read AGENTS.md first. It should read **&lt;what data&gt;** using **&lt;client library / API&gt;**, authenticate with **&lt;auth method&gt;**, and treat **&lt;tables / shards / ...&gt;** as source partitions. Keep the demo client working. Finish only when `mvn verify` and `scripts/local-e2e` pass.
 
+Prompts for the next steps:
+
+> Test the connector package `<zip>` from `<vendor>` with `scripts/local-e2e -PluginZip`. Write its Fabric settings file from the connector's documentation.
+
+> Deploy this connector to Fabric workspace `<workspace-id>` with `scripts/deploy-fabric.ps1`, and tell me which package settings I must set in Fabric.
+
+For a complete prompt and its result, see the [USGS earthquake example](../examples/usgs-earthquakes/README.md#build-this-with-an-ai-agent).
+
 Review the result against [Platform constraints](#platform-constraints) before you ship.
 
 ## Test locally

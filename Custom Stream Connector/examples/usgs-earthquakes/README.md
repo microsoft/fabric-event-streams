@@ -10,11 +10,25 @@ Use it as a reference for what a finished connector looks like. To build your ow
 |-------------|-----------------|
 | `SourceClient` for an HTTP API | `UsgsSourceClient` polls `/fdsnws/event/1/query` (GeoJSON, oldest first) and checks connectivity with `/fdsnws/event/1/version`. |
 | Partitions | Each region in `regions` (`global`, `conus`, `alaska`, `hawaii`, `japan`, `indonesia`, `chile`, `mediterranean`, `newzealand`) is a partition with its own bounding box. Regions can overlap, so `global` repeats events from the others. |
-| Positions and offsets | The position is `<event time ms>\|<event id>`. The next query starts at that time and skips events at the same millisecond up to and including that ID, so restarts resume without gaps. |
-| First start (`afterPosition == null`) | Reads the last `start.lookback.minutes`. |
+| Positions and offsets | The position is `<event time ms>\|<event id>`. The next query starts at that time and skips events at the same millisecond up to and including that ID, so restarts resume without gaps. Each query ends `read.delay.minutes` before now: USGS often publishes an event minutes after it happened, and the position must not move past events that are still to be published. |
+| First start (`afterPosition == null`) | Reads the `start.lookback.minutes` before the read delay. |
 | Errors | HTTP 429, 5xx and I/O errors are retriable; other non-200 responses fail with a clear message; HTTP 204 means no new events. |
 | Output format | JSON: each earthquake becomes a flat `com.contoso.earthquake.Earthquake` struct (magnitude, place, latitude, longitude, depth, alert, tsunami, ...). With `value.converter.schemas.enable=false` in the configurations, each event is the plain earthquake object without the schema envelope. Key: the USGS event ID. |
 | Tests | `UsgsSourceClientTest` runs against a mock HTTP server; `EarthquakeRecordTest` maps a real USGS feature. The local end-to-end test uses the built-in demo source, so no test depends on the live service. |
+
+## Build this with an AI agent
+
+This prompt, given to a coding agent (GitHub Copilot, Claude Code, ...) in a fresh copy of the starter kit, produced a working connector in one run: `mvn verify` and the local end-to-end test passed without further help.
+
+> Implement a source connector for the USGS earthquake event service (https://earthquake.usgs.gov/fdsnws/event/1/) in this repository. Read AGENTS.md first. It should read earthquakes as GeoJSON, oldest first, using Java's HttpClient, with no authentication (keep an optional API key), and treat regions (global, conus, japan, ...) with bounding boxes as source partitions. Use the event time plus the event ID as the position, so restarts neither skip nor repeat events with the same timestamp. Output JSON structs. Keep the demo client working. Finish only when `mvn verify` and `scripts/local-e2e` pass.
+
+The agent keeps the template's package and class names unless you ask it to rename them. Then, to look at the result and deploy it:
+
+> Run `scripts/local-e2e` with `-Keep` and show me the records in Kafka UI.
+
+> Deploy the connector to Fabric workspace `<workspace-id>` with `scripts/deploy-fabric.ps1`, and tell me which package settings I must set in Fabric.
+
+Deploying needs `az login` and a workspace on a Fabric (F or P) or trial capacity.
 
 ## Configuration
 
@@ -26,6 +40,7 @@ Use it as a reference for what a finished connector looks like. To build your ow
 | `regions` | `global` | Comma-separated regions to stream. |
 | `min.magnitude` | `2.5` | Smallest magnitude to emit. |
 | `start.lookback.minutes` | `60` | How far back to read on the first start. |
+| `read.delay.minutes` | `10` | Only read events at least this old, so events USGS publishes late are not missed. Larger values miss fewer events but deliver them later. |
 | `poll.interval.ms` | `30000` | Time between queries per region. |
 | `batch.max.records` | `200` | Maximum events per query. |
 | `partition.discovery.interval.ms` | `60000` | Kit setting. The region list comes from `regions` and does not change at runtime, so it has no effect here. |
