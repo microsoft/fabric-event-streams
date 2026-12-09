@@ -79,7 +79,7 @@ With the REST API (see the kit's [Deploy with the Fabric REST API](../../starter
 # set the package version settings in Fabric, then:
 $cred = [pscredential]::new('anonymous', (ConvertTo-SecureString 'none' -AsPlainText -Force))
 ./scripts/deploy-fabric.ps1 -WorkspaceId <workspace-id> -ItemId <item-id> `
-    -Server https://earthquake.usgs.gov -Credential $cred -EventstreamName usgs-earthquakes
+    -Server https://earthquake.usgs.gov -Credential $cred -EventstreamName usgs_earthquakes
 ```
 
 To deploy with the REST API alone, set `RecordFactory.DATA_CONVERTER` to `PASS_THROUGH` and `dataConverter` in `local/fabric-source.json` to `None`. Each event is then the USGS GeoJSON feature, unchanged, and the default Data converter component (None) works.
