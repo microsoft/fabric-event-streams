@@ -65,6 +65,14 @@ public class UsgsEarthquakeSourceConnectorConfig extends AbstractConfig {
                     + "to this many minutes in the past. 0 emits new earthquakes only.";
     public static final int START_LOOKBACK_MINUTES_DEFAULT = 60;
 
+    public static final String READ_DELAY_MINUTES_CONFIG = "read.delay.minutes";
+    private static final String READ_DELAY_MINUTES_DOC =
+            "Only read earthquakes that happened at least this many minutes ago. USGS often publishes an event "
+                    + "minutes after it happened; the connector moves forward by event time, so an event published "
+                    + "after the connector has passed its time would be missed. A larger delay misses fewer events "
+                    + "but delivers them later. 0 reads up to now.";
+    public static final int READ_DELAY_MINUTES_DEFAULT = 10;
+
     public static final String PARTITION_DISCOVERY_INTERVAL_MS_CONFIG = "partition.discovery.interval.ms";
     private static final String PARTITION_DISCOVERY_INTERVAL_MS_DOC =
             "How often the connector checks the source for added or removed partitions and rebalances the tasks. "
@@ -97,9 +105,12 @@ public class UsgsEarthquakeSourceConnectorConfig extends AbstractConfig {
             .define(START_LOOKBACK_MINUTES_CONFIG, Type.INT, START_LOOKBACK_MINUTES_DEFAULT,
                     ConfigDef.Range.between(0, 43_200), Importance.MEDIUM, START_LOOKBACK_MINUTES_DOC,
                     GROUP_SOURCE, 5, Width.SHORT, "Initial lookback (minutes)")
+            .define(READ_DELAY_MINUTES_CONFIG, Type.INT, READ_DELAY_MINUTES_DEFAULT,
+                    ConfigDef.Range.between(0, 1_440), Importance.MEDIUM, READ_DELAY_MINUTES_DOC,
+                    GROUP_SOURCE, 6, Width.SHORT, "Read delay (minutes)")
             .define(PARTITION_DISCOVERY_INTERVAL_MS_CONFIG, Type.LONG, PARTITION_DISCOVERY_INTERVAL_MS_DEFAULT,
                     ConfigDef.Range.between(0L, 86_400_000L), Importance.LOW, PARTITION_DISCOVERY_INTERVAL_MS_DOC,
-                    GROUP_SOURCE, 6, Width.SHORT, "Partition discovery interval (ms)")
+                    GROUP_SOURCE, 7, Width.SHORT, "Partition discovery interval (ms)")
             .define(POLL_INTERVAL_MS_CONFIG, Type.LONG, POLL_INTERVAL_MS_DEFAULT, ConfigDef.Range.between(10L, 3_600_000L),
                     Importance.LOW, POLL_INTERVAL_MS_DOC, GROUP_PERFORMANCE, 1, Width.SHORT, "Poll interval (ms)")
             .define(BATCH_MAX_RECORDS_CONFIG, Type.INT, BATCH_MAX_RECORDS_DEFAULT, ConfigDef.Range.between(1, 10_000),
@@ -140,6 +151,10 @@ public class UsgsEarthquakeSourceConnectorConfig extends AbstractConfig {
 
     public int startLookbackMinutes() {
         return getInt(START_LOOKBACK_MINUTES_CONFIG);
+    }
+
+    public int readDelayMinutes() {
+        return getInt(READ_DELAY_MINUTES_CONFIG);
     }
 
     public long pollIntervalMs() {

@@ -14,6 +14,7 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.HashMap;
@@ -92,7 +93,7 @@ class UsgsSourceClientTest {
     }
 
     @Test
-    void firstFetchStartsAtTheLookbackAndQueriesTheRegion() {
+    void firstFetchReadsTheLookbackWindowEndingAtTheReadDelay() {
         body = featureCollection(feature("us1", 1000, 3.1), feature("us2", 2000, 4.2));
         List<SourceItem> items = client(Map.of(
                 UsgsEarthquakeSourceConnectorConfig.START_LOOKBACK_MINUTES_CONFIG, "30",
@@ -102,10 +103,21 @@ class UsgsSourceClientTest {
         assertEquals("2000|us2", items.get(1).position());
         String q = queries.get(0);
         assertTrue(q.contains("orderby=time-asc"), q);
-        assertTrue(q.contains("starttime=2026-10-20T11:30:00Z"), q);
+        // Default read delay of 10 minutes: the 30-minute window ends at 11:50.
+        assertTrue(q.contains("starttime=2026-10-20T11:20:00Z"), q);
+        assertTrue(q.contains("endtime=2026-10-20T11:50:00Z"), q);
         assertTrue(q.contains("minmagnitude=3.0"), q);
         assertTrue(q.contains("minlatitude=24.0") && q.contains("maxlongitude=146.0"), q);
         assertTrue(q.contains("limit=" + (10 + UsgsSourceClient.TIE_BUFFER)), q);
+    }
+
+    @Test
+    void waitsForTheReadDelayBeforeReadingNewerEvents() {
+        UsgsSourceClient client = client(Map.of(UsgsEarthquakeSourceConnectorConfig.READ_DELAY_MINUTES_CONFIG, "10"));
+        String recent = NOW.minus(Duration.ofMinutes(5)).toEpochMilli() + "|us1";
+
+        assertEquals(List.of(), client.fetch("global", recent, 10));
+        assertTrue(queries.isEmpty(), "No request until the position is older than the read delay: " + queries);
     }
 
     @Test

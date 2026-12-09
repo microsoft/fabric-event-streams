@@ -32,8 +32,9 @@ import java.util.Locale;
  *
  * <p><b>First start.</b> With no committed position the region starts {@code start.lookback.minutes} in the past.</p>
  *
- * <p><b>Limitation.</b> The position follows origin time. An event that USGS publishes later than events with a
- * newer origin time (rare; usually small, remote events reviewed late) is not picked up, and later revisions of an
+ * <p><b>Late events.</b> The position follows origin time, but USGS often publishes an event minutes after it
+ * happened. Each request therefore ends {@code read.delay.minutes} before now, so the position does not move past
+ * events that may still be published. An event published even later is not picked up, and later revisions of an
  * already delivered event (magnitude updates) are not re-emitted.</p>
  */
 public class UsgsSourceClient implements SourceClient {
@@ -51,6 +52,7 @@ public class UsgsSourceClient implements SourceClient {
     private final Password apiKey;
     private final double minMagnitude;
     private final Duration startLookback;
+    private final Duration readDelay;
     private final Clock clock;
     private final HttpClient http;
 
@@ -69,6 +71,7 @@ public class UsgsSourceClient implements SourceClient {
         this.apiKey = config.sourceApiKey();
         this.minMagnitude = config.minMagnitude();
         this.startLookback = Duration.ofMinutes(config.startLookbackMinutes());
+        this.readDelay = Duration.ofMinutes(config.readDelayMinutes());
         this.clock = clock;
         this.http = HttpClient.newBuilder()
                 .connectTimeout(REQUEST_TIMEOUT)
@@ -109,12 +112,17 @@ public class UsgsSourceClient implements SourceClient {
         Region region = Region.fromId(partition)
                 .orElseThrow(() -> new ConnectException("Unknown region '" + partition + "'"));
         Position after = Position.parse(afterPosition);
-        long startMillis = after != null ? after.timeMillis : clock.millis() - startLookback.toMillis();
+        long endMillis = clock.millis() - readDelay.toMillis();
+        long startMillis = after != null ? after.timeMillis : endMillis - startLookback.toMillis();
+        if (startMillis >= endMillis) {
+            return List.of();
+        }
         int limit = Math.min(MAX_LIMIT, maxItems + TIE_BUFFER);
 
         URI uri = URI.create(baseUri + QUERY_PATH
                 + "?format=geojson&eventtype=earthquake&orderby=time-asc"
                 + "&starttime=" + Instant.ofEpochMilli(startMillis)
+                + "&endtime=" + Instant.ofEpochMilli(endMillis)
                 + "&minmagnitude=" + minMagnitude
                 + "&limit=" + limit
                 + region.queryParameters());
