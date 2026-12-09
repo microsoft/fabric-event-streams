@@ -10,23 +10,26 @@
 
   Authentication uses the Azure CLI (az login). The workspace must be on a Fabric (F or P) or trial capacity.
 
-  The package's Data converter component cannot be set with the REST API; uploaded items default to None.
-  If RecordFactory.DATA_CONVERTER is JSON, run with -SkipEventstream, set the Data converter component to JSON in the
-  Fabric UI, then run again with -ItemId to create the eventstream.
-
-.EXAMPLE
-  # Upload only, then set the Data converter component in the UI
-  ./scripts/deploy-fabric.ps1 -WorkspaceId <ws> -ConnectorName 'My connector' -SkipEventstream
-
   By default the script deploys what the last local test ran: the package and the settings file recorded in
   target/fabric/ by mvn verify or scripts/local-e2e (including -PluginZip with -FabricSource runs).
   Pass -PackagePath / -FabricSource to choose them explicitly.
+
+  The package settings (Data converter component, Support data preview, default values) cannot be set with the
+  REST API; uploaded versions default to None. An eventstream created with the API does not take its value converter
+  from the package setting either, so when the settings file has "dataConverter": "JSON" the script adds
+  value.converter = JsonConverter to the source's configurations. Set the package settings in Fabric as well, for data
+  preview and for sources added in the UI.
+
+.EXAMPLE
+  # Upload, then create the connection and eventstream
+  ./scripts/deploy-fabric.ps1 -WorkspaceId <ws> -ConnectorName 'My connector' -Server https://api.contoso.com `
+      -Credential (Get-Credential) -EventstreamName my_eventstream
 
 .EXAMPLE
   # Connection (API key) + eventstream for an already uploaded item. Configurations come from the tested
   # settings file; -Configurations adds or overrides entries.
   ./scripts/deploy-fabric.ps1 -WorkspaceId <ws> -ItemId <item> -Server https://api.contoso.com `
-      -AuthType Key -ApiKey (Read-Host -AsSecureString 'API key') -EventstreamName my-eventstream
+      -AuthType Key -ApiKey (Read-Host -AsSecureString 'API key') -EventstreamName my_eventstream
 #>
 param(
     [Parameter(Mandatory)][string]$WorkspaceId,
@@ -126,8 +129,11 @@ if ($ItemId) {
     }
     $ItemId = $item.id
     Write-Host "Item: $ItemId"
-    Write-Warning ('The Data converter component of the uploaded package is None. If RecordFactory.DATA_CONVERTER is JSON, ' +
-        'set it to JSON in Fabric (custom stream connector item > package settings) before the source runs.')
+    if ($Source.dataConverter -eq 'JSON') {
+        Write-Warning ('The package settings cannot be set with the API, so the Data converter component of the uploaded version is None. ' +
+            'Eventstreams created by this script get value.converter from the settings file. For data preview and for ' +
+            'sources added in the UI, set the Data converter component to JSON in Fabric (custom stream connector item > package settings).')
+    }
 }
 
 if ($SkipEventstream) {
@@ -184,6 +190,12 @@ Write-Host "ClassName: $ClassName"
 $settings = [ordered]@{}
 foreach ($entry in $Source.configurations) { $settings[$entry.key] = $entry.value }
 foreach ($key in $Configurations.Keys) { $settings[$key] = [string]$Configurations[$key] }
+# Eventstreams created with the API run with ByteArrayConverter regardless of the package's Data converter
+# component, so pass the converter that the settings file (and the local test) uses.
+if ($Source.dataConverter -eq 'JSON' -and -not $settings.Contains('value.converter')) {
+    $settings['value.converter'] = 'org.apache.kafka.connect.json.JsonConverter'
+    Write-Host 'value.converter: JsonConverter (dataConverter JSON in the settings file)'
+}
 $configList = @(@{ key = 'ClassName'; value = $ClassName })
 $configList += $settings.Keys | ForEach-Object { @{ key = $_; value = $settings[$_] } }
 

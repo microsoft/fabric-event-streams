@@ -72,14 +72,10 @@ Upload `target/usgs-earthquake-source-connector-1.0.0.zip` as described in the k
 
 Create a connection with server `https://earthquake.usgs.gov`. Fabric connections need credentials, so use Basic authentication with placeholder values (for example `anonymous` / `none`). Add the source with ClassName `com.contoso.earthquake.UsgsEarthquakeSourceConnector` and the configurations from `local/fabric-source.json`.
 
-With the REST API (see the kit's [Deploy with the Fabric REST API](../../starter-kit/README.md#deploy-with-the-fabric-rest-api)), the Data converter component cannot be set yet, so upload with `-SkipEventstream`, set the settings above in Fabric, then run the script again with `-ItemId` to create the connection and eventstream:
+With the REST API (see the kit's [Deploy with the Fabric REST API](../../starter-kit/README.md#deploy-with-the-fabric-rest-api)), one run uploads the package and creates the connection and eventstream. The script passes the JSON converter from `local/fabric-source.json`. Set the package version settings above in Fabric too, to enable data preview.
 
 ```powershell
-./scripts/deploy-fabric.ps1 -WorkspaceId <workspace-id> -ConnectorName 'USGS Earthquakes' -SkipEventstream
-# set the package version settings in Fabric, then:
 $cred = [pscredential]::new('anonymous', (ConvertTo-SecureString 'none' -AsPlainText -Force))
-./scripts/deploy-fabric.ps1 -WorkspaceId <workspace-id> -ItemId <item-id> `
+./scripts/deploy-fabric.ps1 -WorkspaceId <workspace-id> -ConnectorName 'USGS Earthquakes' `
     -Server https://earthquake.usgs.gov -Credential $cred -EventstreamName usgs_earthquakes
 ```
-
-To deploy with the REST API alone, set `RecordFactory.DATA_CONVERTER` to `PASS_THROUGH` and `dataConverter` in `local/fabric-source.json` to `None`. Each event is then the USGS GeoJSON feature, unchanged, and the default Data converter component (None) works.
