@@ -67,6 +67,8 @@ When renaming the package or classes, also update `META-INF/services/...`, `clas
 - If ports 8083, 5005 or 8080 are in use, set `CONNECT_PORT`, `CONNECT_DEBUG_PORT` or `KAFKA_UI_PORT` (e.g. `CONNECT_PORT=18083`). Never stop or remove containers that the script did not start.
 - If `docker compose` stays at "Creating" on the first run with Docker Desktop on Windows, Docker is waiting for the user to approve sharing a folder. Ask the user; do not retry in a loop.
 - If you cannot run a check (no Docker, no network, sandbox), the work is NOT done: tell the user exactly which checks did not run and the commands to run them. Never report `PASSED` that you did not see.
+- Never ask the user to paste secrets into the chat, and never put secrets on a command line or in files that Git tracks (local secrets go in `local/connect.env`, which Git ignores). To deploy with `scripts/deploy-fabric.ps1`, give the user the command to run in their own PowerShell 7 session, with `-Credential (Get-Credential)` or `-ApiKey (Read-Host -AsSecureString 'API key')`; agent terminals usually cannot take interactive input.
+- To investigate a failure seen in Fabric, reproduce it locally with the same package and settings file, and turn on DEBUG logging for the connector package. See README "Reproducing a problem seen in Fabric" and "Logs, status and offsets (REST API)".
 
 ## Definition of done
 

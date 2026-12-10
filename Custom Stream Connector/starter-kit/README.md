@@ -269,11 +269,33 @@ Use SLF4J (`LoggerFactory.getLogger`). Log at INFO for lifecycle events, DEBUG f
 
 > Implement a source connector for **&lt;your system&gt;** in this repository. Read AGENTS.md first. It should read **&lt;what data&gt;** using **&lt;client library / API&gt;**, authenticate with **&lt;auth method&gt;**, and treat **&lt;tables / shards / ...&gt;** as source partitions. Keep the demo client working. Finish only when `mvn verify` and `scripts/local-e2e` pass.
 
-Prompts for the next steps:
+Prompts for each stage. AGENTS.md gives the agent the rules, so a prompt only needs to say what you want.
 
-> Test the connector package `<zip>` from `<vendor>` with `scripts/local-e2e -PluginZip`. Write its Fabric settings file from the connector's documentation.
+**Build your own connector**
+
+> Read README.md. I want a source connector for **&lt;system&gt;** that reads **&lt;what data&gt;** using **&lt;client library / API&gt;**. Recommend JSON or pass-through output, and explain how to model source partitions and offsets. Don't write code yet.
+
+> *(the starting prompt above)*
+
+> Run `scripts/local-e2e` with `-Keep` and show me the records in Kafka UI.
+
+> Review the connector against [Platform constraints](#platform-constraints) and [Source connector best practices](#source-connector-best-practices): token renewal, restart and resume, recovery from a source outage, and memory use with large batches. List the gaps before you change anything.
+
+**Reuse an open-source connector**
+
+> Evaluate the open-source connector at **&lt;repository URL&gt;** for **&lt;system&gt;**. Confirm that it is a source connector, check its license and dependencies, tell me whether it outputs `Struct` values or raw bytes, and check whether its `config()` declares every setting in its documentation. Don't change anything yet.
+
+> Test the connector package `<zip>` from `<vendor>` with `scripts/local-e2e -PluginZip`. Write its Fabric settings file from the connector's documentation, and show me the records in Kafka UI.
+
+> The package checks failed for `<zip>`. Repackage it so that it contains exactly one source connector, and test it again.
+
+**Deploy and operate**
 
 > Deploy this connector to Fabric workspace `<workspace-id>` with `scripts/deploy-fabric.ps1`, and tell me which package settings I must set in Fabric.
+
+> I changed the connector. Release it as a new package version as described in [Release a new version](#release-a-new-version), and test it locally first.
+
+> My source fails in Fabric with this error from the runtime logs: `<error>`. Reproduce it locally with the same package and settings, as described in [Reproducing a problem seen in Fabric](#reproducing-a-problem-seen-in-fabric), and explain the cause.
 
 For a complete prompt and its result, see the [USGS earthquake example](../examples/usgs-earthquakes/README.md#build-this-with-an-ai-agent).
 
