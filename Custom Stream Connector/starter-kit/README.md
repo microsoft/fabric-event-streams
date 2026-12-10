@@ -481,7 +481,7 @@ In Fabric you only have the source status, data preview and the source's runtime
 3. Select the zip, enter a name, description and icon, choose the workspace, and select **Finish + upload**.
 4. **Required:** design the connector settings for the uploaded version, at least the Data converter component. See the next section.
 
-See [Upload and manage a custom stream connector](https://learn.microsoft.com/fabric/real-time-intelligence/event-streams/custom-connector-upload-manage) for screenshots and for managing package versions.
+See [Add a custom stream connector to an eventstream](https://learn.microsoft.com/fabric/real-time-intelligence/event-streams/add-custom-stream-connector) for screenshots and for managing package versions.
 
 ## Design the connector settings
 
