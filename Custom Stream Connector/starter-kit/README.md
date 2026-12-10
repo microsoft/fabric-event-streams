@@ -91,7 +91,7 @@ The service runs your connector on a managed Kafka Connect 3.9 cluster and write
 | 5 | **Event size.** Eventstream rejects events larger than its *max event size* (key + value + headers), a per-eventstream setting between 1 and 20 MB. New eventstreams default to 5 MB; the kit tests with 4 MB to leave headroom. | Keep records well below that. Split or trim large payloads. The local broker and `PlatformContractTest` enforce 4 MB. |
 | 6 | **At-least-once delivery.** Exactly-once source delivery is not enabled. After a failure or restart some records can be delivered again. | Make positions precise, and include an id in each record so consumers can de-duplicate. |
 | 7 | **Offsets are your restart point.** The service stores offsets and gives them back after restarts, scale events, pause/resume and config updates. | Put enough into `sourceOffset` to resume right after the last delivered item. Use only String/Number/Boolean values. Keep `sourcePartition` stable forever. |
-| 8 | **Package format.** One `.zip` with your JAR and all dependency JARs at the root (no subfolders). | Use `mvn verify` → `target/<artifactId>-<version>.zip`. |
+| 8 | **Package format.** One `.zip` with your JAR and all dependency JARs, at the root or in folders. Each JAR name must be unique. | Use `mvn verify` → `target/<artifactId>-<version>.zip`. This kit builds a flat zip. |
 | 9 | **Do not bundle Kafka.** Kafka Connect, Kafka clients and SLF4J are provided by the runtime; bundled copies cause class conflicts. | Keep them `<scope>provided</scope>`. The e2e script checks the package. |
 | 10 | **Loadable in isolation.** The service loads your package in an isolated class loader, instantiates the connector with its no-arg constructor and calls `config()`. | Register the class in `META-INF/services/org.apache.kafka.connect.source.SourceConnector`. No I/O in constructors, static initializers or `config()`. |
 | 11 | **Your `ConfigDef` becomes the configuration form in Fabric.** On upload, Fabric reads `config()` and pre-fills the form (labels, descriptions, types, defaults, groups); the author can then polish it. | Keep config keys few, clear and documented; give everything else sensible defaults. Validators are not shown in the form, but your `ConfigDef` still enforces them at startup. See [Design the connector settings](#design-the-connector-settings). |
@@ -481,7 +481,7 @@ In Fabric you only have the source status, data preview and the source's runtime
 3. Select the zip, enter a name, description and icon, choose the workspace, and select **Finish + upload**.
 4. **Required:** design the connector settings for the uploaded version, at least the Data converter component. See the next section.
 
-See [Add a custom stream connector to an eventstream](https://learn.microsoft.com/fabric/real-time-intelligence/event-streams/add-custom-stream-connector) for screenshots and for managing package versions.
+See [Upload and manage a custom stream connector](https://learn.microsoft.com/fabric/real-time-intelligence/event-streams/custom-connector-upload-manage) for screenshots and for managing package versions.
 
 ## Design the connector settings
 
@@ -659,8 +659,8 @@ To check the result, call [Get Eventstream Topology](https://learn.microsoft.com
 
 | Symptom | Likely cause |
 |---------|--------------|
-| Connector fails to start with "class not found" | Wrong **ClassName**, class not registered in `META-INF/services`, constructor or `config()` throws, or the package does not contain your JAR. Run `mvn verify`. |
-| Upload fails: *"must contain exactly one package configuration. Found N."* | N = 0: connector not registered in `META-INF/services` and its class name does not contain "Connector", or it is abstract. N > 1: a dependency registers its own connectors, or a non-abstract base/helper connector class exists. `mvn verify` lists the classes found. |
+| Connector fails to start with "class not found" | Wrong **ClassName**, class not registered in `META-INF/services`, or the package does not contain your JAR. Run `mvn verify`. |
+| Upload fails: *"must contain exactly one package configuration. Found N."* | N = 0: connector not registered in `META-INF/services` and its class name does not contain "Connector", it is abstract, or its constructor or `config()` throws. N > 1: a dependency registers its own connectors, or a non-abstract base/helper connector class exists. `mvn verify` lists the classes found. |
 | Task fails with `Invalid schema type for ByteArrayConverter` | Structured or string values with the package's **Data converter component** left at None. Set it to JSON, or switch the connector to pass-through. See [Choose the output format](#choose-the-output-format). |
 | Values in Eventstream are Base64 strings instead of the original JSON | Raw bytes sent with **Data converter component** = JSON. Set it to None (pass-through). |
 | `local-e2e -PluginZip` fails in the package checks | The zip contains no source connector or more than one (Fabric rejects the upload the same way), or its connector is not the `className` in your settings file. Keep one connector in the package and set `className` to it. Folders in the zip and bundled Kafka JARs are only warnings. |

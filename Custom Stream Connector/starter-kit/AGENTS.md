@@ -13,7 +13,7 @@ This repository is a starter kit for a **Kafka Connect source connector** that r
 2. **Single destination topic.** Every `SourceRecord` goes to the value of the `topic` config. Create records only via `RecordFactory`. Never compute topic names, never add multi-topic routing, never add `RegexRouter`-style transforms. Put routing information (table, entity type, ...) in the key, value or headers.
 3. Keep the required `topic` config (no default). Users set it to `${es_topic}` in Fabric.
 4. `kafkaPartition` stays `null`; use the record key for ordering.
-5. Records must stay well under **4 MB** serialized. The eventstream's max event size defaults to 5 MB and can be set lower; the local tests enforce 4 MB to leave headroom.
+5. Records must stay well under **4 MB** serialized (key + value + headers). Each eventstream sets its own max event size, from 1 to 20 MB (5 MB by default); the local tests enforce 4 MB to leave headroom under the default.
 6. Delivery is **at-least-once**. Offsets (`sourcePartition`/`sourceOffset`) must let a task resume right after the last delivered item; values are String/Number/Boolean only; `sourcePartition` must be stable forever.
 7. Kafka Connect, Kafka clients and SLF4J stay `<scope>provided</scope>`. Add source libraries with compile scope.
 8. Keep the public no-arg constructor and the `META-INF/services/org.apache.kafka.connect.source.SourceConnector` entry in sync with the connector class name. No I/O in constructors, static initializers or `config()`.
