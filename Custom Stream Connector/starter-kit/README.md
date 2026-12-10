@@ -91,7 +91,7 @@ The service runs your connector on a managed Kafka Connect 3.9 cluster and write
 | 5 | **Event size.** Eventstream rejects events larger than its *max event size* (key + value + headers), a per-eventstream setting between 1 and 20 MB. New eventstreams default to 5 MB; the kit tests with 4 MB to leave headroom. | Keep records well below that. Split or trim large payloads. The local broker and `PlatformContractTest` enforce 4 MB. |
 | 6 | **At-least-once delivery.** Exactly-once source delivery is not enabled. After a failure or restart some records can be delivered again. | Make positions precise, and include an id in each record so consumers can de-duplicate. |
 | 7 | **Offsets are your restart point.** The service stores offsets and gives them back after restarts, scale events, pause/resume and config updates. | Put enough into `sourceOffset` to resume right after the last delivered item. Use only String/Number/Boolean values. Keep `sourcePartition` stable forever. |
-| 8 | **Package format.** One `.zip` with your JAR and all dependency JARs at the root (no subfolders). | Use `mvn verify` → `target/<artifactId>-<version>.zip`. |
+| 8 | **Package format.** One `.zip` with your JAR and all dependency JARs, at the root or in folders. Each JAR name must be unique. | Use `mvn verify` → `target/<artifactId>-<version>.zip`. This kit builds a flat zip. |
 | 9 | **Do not bundle Kafka.** Kafka Connect, Kafka clients and SLF4J are provided by the runtime; bundled copies cause class conflicts. | Keep them `<scope>provided</scope>`. The e2e script checks the package. |
 | 10 | **Loadable in isolation.** The service loads your package in an isolated class loader, instantiates the connector with its no-arg constructor and calls `config()`. | Register the class in `META-INF/services/org.apache.kafka.connect.source.SourceConnector`. No I/O in constructors, static initializers or `config()`. |
 | 11 | **Your `ConfigDef` becomes the configuration form in Fabric.** On upload, Fabric reads `config()` and pre-fills the form (labels, descriptions, types, defaults, groups); the author can then polish it. | Keep config keys few, clear and documented; give everything else sensible defaults. Validators are not shown in the form, but your `ConfigDef` still enforces them at startup. See [Design the connector settings](#design-the-connector-settings). |
@@ -269,11 +269,33 @@ Use SLF4J (`LoggerFactory.getLogger`). Log at INFO for lifecycle events, DEBUG f
 
 > Implement a source connector for **&lt;your system&gt;** in this repository. Read AGENTS.md first. It should read **&lt;what data&gt;** using **&lt;client library / API&gt;**, authenticate with **&lt;auth method&gt;**, and treat **&lt;tables / shards / ...&gt;** as source partitions. Keep the demo client working. Finish only when `mvn verify` and `scripts/local-e2e` pass.
 
-Prompts for the next steps:
+Prompts for each stage. AGENTS.md gives the agent the rules, so a prompt only needs to say what you want.
 
-> Test the connector package `<zip>` from `<vendor>` with `scripts/local-e2e -PluginZip`. Write its Fabric settings file from the connector's documentation.
+**Build your own connector**
+
+> Read README.md. I want a source connector for **&lt;system&gt;** that reads **&lt;what data&gt;** using **&lt;client library / API&gt;**. Recommend JSON or pass-through output, and explain how to model source partitions and offsets. Don't write code yet.
+
+> *(the starting prompt above)*
+
+> Run `scripts/local-e2e` with `-Keep` and show me the records in Kafka UI.
+
+> Review the connector against [Platform constraints](#platform-constraints) and [Source connector best practices](#source-connector-best-practices): token renewal, restart and resume, recovery from a source outage, and memory use with large batches. List the gaps before you change anything.
+
+**Reuse an open-source connector**
+
+> Evaluate the open-source connector at **&lt;repository URL&gt;** for **&lt;system&gt;**. Confirm that it is a source connector, check its license and dependencies, tell me whether it outputs `Struct` values or raw bytes, and check whether its `config()` declares every setting in its documentation. Don't change anything yet.
+
+> Test the connector package `<zip>` from `<vendor>` with `scripts/local-e2e -PluginZip`. Write its Fabric settings file from the connector's documentation, and show me the records in Kafka UI.
+
+> The package checks failed for `<zip>`. Repackage it so that it contains exactly one source connector, and test it again.
+
+**Deploy and operate**
 
 > Deploy this connector to Fabric workspace `<workspace-id>` with `scripts/deploy-fabric.ps1`, and tell me which package settings I must set in Fabric.
+
+> I changed the connector. Release it as a new package version as described in [Release a new version](#release-a-new-version), and test it locally first.
+
+> My source fails in Fabric with this error from the runtime logs: `<error>`. Reproduce it locally with the same package and settings, as described in [Reproducing a problem seen in Fabric](#reproducing-a-problem-seen-in-fabric), and explain the cause.
 
 For a complete prompt and its result, see the [USGS earthquake example](../examples/usgs-earthquakes/README.md#build-this-with-an-ai-agent).
 
@@ -628,7 +650,8 @@ The `CustomStreamConnector` source in `eventstream.json`:
 Differences from the Fabric UI:
 
 - **`ClassName` is required.** The UI discovers it from the package; the API does not. The script reads it from `local/fabric-source.json` unless you pass `-ClassName`, and sends the same configurations, including their `${...}` variables.
-- **The connector settings cannot be set with the API.** The item definition carries no manifest, so uploaded packages get the defaults: **Data converter component** None (pass-through), and no default values for the user-facing settings. An eventstream created with the API does not use the package's Data converter component either: its source runs with `ByteArrayConverter` unless `value.converter` is in `configurations`. When the settings file has `"dataConverter": "JSON"`, the script adds `value.converter` = `org.apache.kafka.connect.json.JsonConverter`. Still set the package settings in Fabric (see [Design the connector settings](#design-the-connector-settings)), for data preview and for sources added in the UI. The script passes `topic` and the credential keys as `${...}` variables in `configurations`, from the settings file.
+- **The package settings cannot be set with the API.** The item definition carries no manifest, so Fabric generates the settings of an uploaded version from the connector's `ConfigDef`: **Data converter component** None (pass-through), **Support data preview** No, and the `ConfigDef` defaults as default values, with no `${...}` variables. A source runs with the Data converter component of its package version, so a source created right after an API upload uses `ByteArrayConverter`. To deploy in one run, the script adds `value.converter` = `org.apache.kafka.connect.json.JsonConverter` to `configurations` when the settings file (by default the one from your last local test, such as `local/fabric-source.json`, or the one you pass with `-FabricSource`) has `"dataConverter": "JSON"`. The output is the same as with the JSON setting. Still set the package settings in Fabric (see [Design the connector settings](#design-the-connector-settings)), for data preview and for sources added in the UI.
+- **Only `configurations` reach the connector.** Default values that you set in the designer only prefill the form in the Fabric UI; the API doesn't apply them. The script passes every key from the settings file, including `topic` and the credential keys as `${...}` variables. Keys you leave out use the connector's `ConfigDef` defaults.
 
 To check the result, call [Get Eventstream Topology](https://learn.microsoft.com/rest/api/fabric/eventstream/topology/get-eventstream-topology) (`GET /v1/workspaces/{workspaceId}/eventstreams/{eventstreamId}/topology`) for the source status, and open the eventstream for the data preview and runtime logs.
 
@@ -636,8 +659,8 @@ To check the result, call [Get Eventstream Topology](https://learn.microsoft.com
 
 | Symptom | Likely cause |
 |---------|--------------|
-| Connector fails to start with "class not found" | Wrong **ClassName**, class not registered in `META-INF/services`, constructor or `config()` throws, or the package does not contain your JAR. Run `mvn verify`. |
-| Upload fails: *"must contain exactly one package configuration. Found N."* | N = 0: connector not registered in `META-INF/services` and its class name does not contain "Connector", or it is abstract. N > 1: a dependency registers its own connectors, or a non-abstract base/helper connector class exists. `mvn verify` lists the classes found. |
+| Connector fails to start with "class not found" | Wrong **ClassName**, class not registered in `META-INF/services`, or the package does not contain your JAR. Run `mvn verify`. |
+| Upload fails: *"must contain exactly one package configuration. Found N."* | N = 0: connector not registered in `META-INF/services` and its class name does not contain "Connector", it is abstract, or its constructor or `config()` throws. N > 1: a dependency registers its own connectors, or a non-abstract base/helper connector class exists. `mvn verify` lists the classes found. |
 | Task fails with `Invalid schema type for ByteArrayConverter` | Structured or string values with the package's **Data converter component** left at None. Set it to JSON, or switch the connector to pass-through. See [Choose the output format](#choose-the-output-format). |
 | Values in Eventstream are Base64 strings instead of the original JSON | Raw bytes sent with **Data converter component** = JSON. Set it to None (pass-through). |
 | `local-e2e -PluginZip` fails in the package checks | The zip contains no source connector or more than one (Fabric rejects the upload the same way), or its connector is not the `className` in your settings file. Keep one connector in the package and set `className` to it. Folders in the zip and bundled Kafka JARs are only warnings. |

@@ -13,7 +13,7 @@ This repository is a starter kit for a **Kafka Connect source connector** that r
 2. **Single destination topic.** Every `SourceRecord` goes to the value of the `topic` config. Create records only via `RecordFactory`. Never compute topic names, never add multi-topic routing, never add `RegexRouter`-style transforms. Put routing information (table, entity type, ...) in the key, value or headers.
 3. Keep the required `topic` config (no default). Users set it to `${es_topic}` in Fabric.
 4. `kafkaPartition` stays `null`; use the record key for ordering.
-5. Records must stay well under **4 MB** serialized. The eventstream's max event size defaults to 5 MB and can be set lower; the local tests enforce 4 MB to leave headroom.
+5. Records must stay well under **4 MB** serialized (key + value + headers). Each eventstream sets its own max event size, from 1 to 20 MB (5 MB by default); the local tests enforce 4 MB to leave headroom under the default.
 6. Delivery is **at-least-once**. Offsets (`sourcePartition`/`sourceOffset`) must let a task resume right after the last delivered item; values are String/Number/Boolean only; `sourcePartition` must be stable forever.
 7. Kafka Connect, Kafka clients and SLF4J stay `<scope>provided</scope>`. Add source libraries with compile scope.
 8. Keep the public no-arg constructor and the `META-INF/services/org.apache.kafka.connect.source.SourceConnector` entry in sync with the connector class name. No I/O in constructors, static initializers or `config()`.
@@ -67,6 +67,8 @@ When renaming the package or classes, also update `META-INF/services/...`, `clas
 - If ports 8083, 5005 or 8080 are in use, set `CONNECT_PORT`, `CONNECT_DEBUG_PORT` or `KAFKA_UI_PORT` (e.g. `CONNECT_PORT=18083`). Never stop or remove containers that the script did not start.
 - If `docker compose` stays at "Creating" on the first run with Docker Desktop on Windows, Docker is waiting for the user to approve sharing a folder. Ask the user; do not retry in a loop.
 - If you cannot run a check (no Docker, no network, sandbox), the work is NOT done: tell the user exactly which checks did not run and the commands to run them. Never report `PASSED` that you did not see.
+- Never ask the user to paste secrets into the chat, and never put secrets on a command line or in files that Git tracks (local secrets go in `local/connect.env`, which Git ignores). To deploy with `scripts/deploy-fabric.ps1`, give the user the command to run in their own PowerShell 7 session, with `-Credential (Get-Credential)` or `-ApiKey (Read-Host -AsSecureString 'API key')`; agent terminals usually cannot take interactive input.
+- To investigate a failure seen in Fabric, reproduce it locally with the same package and settings file, and turn on DEBUG logging for the connector package. See README "Reproducing a problem seen in Fabric" and "Logs, status and offsets (REST API)".
 
 ## Definition of done
 
