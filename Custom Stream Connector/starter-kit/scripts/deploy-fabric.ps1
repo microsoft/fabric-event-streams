@@ -15,10 +15,11 @@
   Pass -PackagePath / -FabricSource to choose them explicitly.
 
   The package settings (Data converter component, Support data preview, default values) cannot be set with the
-  REST API; uploaded versions default to None. An eventstream created with the API does not take its value converter
-  from the package setting either, so when the settings file has "dataConverter": "JSON" the script adds
-  value.converter = JsonConverter to the source's configurations. Set the package settings in Fabric as well, for data
-  preview and for sources added in the UI.
+  REST API: an uploaded version starts with Data converter component None. A source runs with the converter of its
+  package version, so when the settings file (see above) has "dataConverter": "JSON" the script adds
+  value.converter = JsonConverter to the source's configurations. Default values set in Fabric only prefill the
+  form in the UI; the script passes every configuration from the settings file.
+  Set the package settings in Fabric as well, for data preview and for sources added in the UI.
 
 .EXAMPLE
   # Upload, then create the connection and eventstream
