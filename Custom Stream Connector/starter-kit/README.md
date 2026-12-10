@@ -256,15 +256,17 @@ Or work step by step, so that you can approve the design, see the output, and fi
 
 **Reuse an open-source connector**
 
+Work step by step, and decide whether to use the connector after you evaluate it:
+
 1. **Evaluate.**
 
    > Evaluate the open-source connector at **&lt;repository URL&gt;** for **&lt;your system&gt;**. Confirm that it is a source connector, check its license and dependencies, tell me whether it outputs `Struct` values or raw bytes, and check whether its `config()` declares every setting in its documentation. Don't change anything yet.
 
-2. **Test locally.**
+2. **Test locally and check the output format.**
 
-   > Test the connector package **&lt;zip&gt;** with `scripts/local-e2e -PluginZip` and `-Keep`. Write its Fabric settings file from the connector's documentation, show me a few records from the destination topic, and give me the Kafka UI URL so that I can check the records myself.
+   > Test the connector package **&lt;zip&gt;** with `scripts/local-e2e -PluginZip` and `-Keep`. Write its Fabric settings file from the connector's documentation, show me a few records from the destination topic, and check that they match the output format you found in the evaluation. Give me the Kafka UI URL so that I can check the records myself.
 
-3. **If the package checks fail.**
+   If the package checks fail, send:
 
    > The package checks failed for **&lt;zip&gt;**. Repackage it so that it contains exactly one source connector, and test it again.
 
