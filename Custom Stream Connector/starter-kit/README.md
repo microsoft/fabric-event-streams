@@ -230,19 +230,23 @@ To use it, implement `discoverPartitions()` in your `SourceClient`. Return `Opti
 
 [`AGENTS.md`](AGENTS.md) contains the platform rules, the files to change, the commands to run and the definition of done. Codex, GitHub Copilot and Cursor read it automatically; Claude Code and Gemini CLI read it through [`CLAUDE.md`](CLAUDE.md) and [`GEMINI.md`](GEMINI.md). Start the agent in this folder (the one with `pom.xml`).
 
-AGENTS.md gives the agent the rules, so each prompt only needs to say what you want. Replace the values in angle brackets, and use the prompts in order.
+AGENTS.md gives the agent the rules, so each prompt only needs to say what you want. Replace the values in angle brackets.
 
 **Build your own connector**
+
+Build and test the connector in one prompt:
+
+> Implement a source connector for **&lt;your system&gt;** in this repository. Read AGENTS.md first. It should read **&lt;what data&gt;** using **&lt;client library / API&gt;**, authenticate with **&lt;auth method&gt;**, and treat **&lt;tables / shards / ...&gt;** as source partitions. Keep the demo client working. Finish only when `mvn verify` and `scripts/local-e2e` pass.
+
+Or work step by step, so that you can approve the design, see the output, and find gaps before you ship:
 
 1. **Plan.** The agent proposes a design without writing code.
 
    > Read README.md. I want a source connector for **&lt;your system&gt;** that reads **&lt;what data&gt;** using **&lt;client library / API&gt;**. Recommend JSON or pass-through output, and explain how to model source partitions and offsets. Don't write code yet.
 
-2. **Implement.** This is the main prompt. You can also start here and skip the plan.
+2. **Implement.** When you agree on the design, send the prompt above.
 
-   > Implement a source connector for **&lt;your system&gt;** in this repository. Read AGENTS.md first. It should read **&lt;what data&gt;** using **&lt;client library / API&gt;**, authenticate with **&lt;auth method&gt;**, and treat **&lt;tables / shards / ...&gt;** as source partitions. Keep the demo client working. Finish only when `mvn verify` and `scripts/local-e2e` pass.
-
-3. **Check the output format.** The tests in step 2 check that records arrive, not that they look right.
+3. **Check the output format.** The checks in the prompt above confirm that records arrive, not that they look right.
 
    > Run `scripts/local-e2e` with `-Keep`, show me a few records from the destination topic, and check that they match the output format I chose. Give me the Kafka UI URL so that I can check the records myself.
 
