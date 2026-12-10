@@ -26,8 +26,8 @@ flowchart LR
 - [Platform constraints](#platform-constraints) ← read before writing code
 - [Choose the output format](#choose-the-output-format)
 - [Source connector best practices](#source-connector-best-practices)
+- [Work with an AI agent](#work-with-an-ai-agent)
 - [Develop your connector](#develop-your-connector)
-- [Develop with an AI agent](#develop-with-an-ai-agent)
 - [Test locally](#test-locally)
 - [Debug your connector](#debug-your-connector)
 - [Package and upload to Fabric](#package-and-upload-to-fabric)
@@ -226,46 +226,7 @@ To use it, implement `discoverPartitions()` in your `SourceClient`. Return `Opti
 - Few required settings, sensible defaults for the rest, validators on every value, `PASSWORD` for secrets. [`PlatformContractTest`]
 - Remember users type the properties by hand in Fabric: clear names and documentation matter.
 
-## Develop your connector
-
-Work through these steps in order. Run `mvn verify` after each step; the tests tell you if something broke.
-
-### 1. Rename
-
-- `pom.xml`: `groupId`, `artifactId`, `name`.
-- Java package `com.example.connector` and the class names.
-- `src/main/resources/META-INF/services/org.apache.kafka.connect.source.SourceConnector`: the new fully-qualified connector class.
-- `local/fabric-source.json`: `className`.
-
-### 2. Define the configuration
-
-Edit `StarterSourceConnectorConfig`. Keep `topic`. Replace `source.endpoint`, `source.api.key` and `source.partitions` with what your source needs (connection URL, credentials, table names, start position, ...). For every key set type, default (or `NO_DEFAULT_VALUE` if required), validator, importance, documentation, group, order, width and display name.
-
-Update `TestSupport.validConnectorProps()` and the files in `local/` to match.
-
-### 3. Implement `SourceClient`
-
-Create a class that implements `source/SourceClient` and return it from `SourceClientFactory`:
-
-- `checkConnection()` – a cheap call that proves the endpoint and credentials work. Shown to the user during validation.
-- `fetch(partition, afterPosition, maxItems)` – return the next items strictly after `afterPosition`, in order. `afterPosition == null` means "no committed offset yet" – decide where a brand-new connector starts (beginning, now, or a configurable start position).
-- `close()` – release connections.
-
-Add your client libraries to `pom.xml` with the default (compile) scope.
-
-**Partitions.** A *source partition* is an independent stream you can read and track separately: a table, a shard, a queue, a file. The connector spreads them across up to `tasks.max` tasks. For a fixed set, users list them in `source.partitions`. If the source can enumerate them (and they can change), implement `SourceClient.discoverPartitions()`; the connector then discovers them at start and watches for changes. See [Source connector best practices](#source-connector-best-practices).
-
-**Errors.** Throw `RetriableException` for transient failures (timeouts, throttling); the framework retries `poll()`. Throw `ConnectException` for permanent failures (bad credentials, missing object); the task fails with your message.
-
-### 4. Shape the records
-
-First [choose the output format](#choose-the-output-format). For `JSON`, edit `RecordFactory.STRUCT_VALUE_SCHEMA` and `toStruct` to map your fields. For `PASS_THROUGH`, return the original bytes in `SourceItem.payload`. Either way, choose a meaningful key (for example the primary key or the source message key) if consumers need per-entity ordering. Keep the topic handling as is.
-
-### 5. Logging
-
-Use SLF4J (`LoggerFactory.getLogger`). Log at INFO for lifecycle events, DEBUG for per-record detail. Never log secrets or full record payloads.
-
-## Develop with an AI agent
+## Work with an AI agent
 
 [`AGENTS.md`](AGENTS.md) contains the platform rules, the files to change, the commands to run and the definition of done. Codex, GitHub Copilot and Cursor read it automatically; Claude Code and Gemini CLI read it through [`CLAUDE.md`](CLAUDE.md) and [`GEMINI.md`](GEMINI.md). Start the agent in this folder (the one with `pom.xml`).
 
@@ -320,6 +281,45 @@ AGENTS.md gives the agent the rules, so each prompt only needs to say what you w
 For a complete prompt and its result, see the [USGS earthquake example](../examples/usgs-earthquakes/README.md#build-this-with-an-ai-agent).
 
 Review the result against [Platform constraints](#platform-constraints) before you ship.
+
+## Develop your connector
+
+Work through these steps in order. Run `mvn verify` after each step; the tests tell you if something broke.
+
+### 1. Rename
+
+- `pom.xml`: `groupId`, `artifactId`, `name`.
+- Java package `com.example.connector` and the class names.
+- `src/main/resources/META-INF/services/org.apache.kafka.connect.source.SourceConnector`: the new fully-qualified connector class.
+- `local/fabric-source.json`: `className`.
+
+### 2. Define the configuration
+
+Edit `StarterSourceConnectorConfig`. Keep `topic`. Replace `source.endpoint`, `source.api.key` and `source.partitions` with what your source needs (connection URL, credentials, table names, start position, ...). For every key set type, default (or `NO_DEFAULT_VALUE` if required), validator, importance, documentation, group, order, width and display name.
+
+Update `TestSupport.validConnectorProps()` and the files in `local/` to match.
+
+### 3. Implement `SourceClient`
+
+Create a class that implements `source/SourceClient` and return it from `SourceClientFactory`:
+
+- `checkConnection()` – a cheap call that proves the endpoint and credentials work. Shown to the user during validation.
+- `fetch(partition, afterPosition, maxItems)` – return the next items strictly after `afterPosition`, in order. `afterPosition == null` means "no committed offset yet" – decide where a brand-new connector starts (beginning, now, or a configurable start position).
+- `close()` – release connections.
+
+Add your client libraries to `pom.xml` with the default (compile) scope.
+
+**Partitions.** A *source partition* is an independent stream you can read and track separately: a table, a shard, a queue, a file. The connector spreads them across up to `tasks.max` tasks. For a fixed set, users list them in `source.partitions`. If the source can enumerate them (and they can change), implement `SourceClient.discoverPartitions()`; the connector then discovers them at start and watches for changes. See [Source connector best practices](#source-connector-best-practices).
+
+**Errors.** Throw `RetriableException` for transient failures (timeouts, throttling); the framework retries `poll()`. Throw `ConnectException` for permanent failures (bad credentials, missing object); the task fails with your message.
+
+### 4. Shape the records
+
+First [choose the output format](#choose-the-output-format). For `JSON`, edit `RecordFactory.STRUCT_VALUE_SCHEMA` and `toStruct` to map your fields. For `PASS_THROUGH`, return the original bytes in `SourceItem.payload`. Either way, choose a meaningful key (for example the primary key or the source message key) if consumers need per-entity ordering. Keep the topic handling as is.
+
+### 5. Logging
+
+Use SLF4J (`LoggerFactory.getLogger`). Log at INFO for lifecycle events, DEBUG for per-record detail. Never log secrets or full record payloads.
 
 ## Test locally
 
