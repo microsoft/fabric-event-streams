@@ -121,7 +121,7 @@ Decide this before writing code. Ask: does the source give you **structured data
 Rules of thumb:
 
 - **Messages that contain JSON are still messages.** Pass the bytes through; consumers get exactly the JSON the producer wrote, without an extra envelope. Parse into a `Struct` (and use JSON) only if the connector itself needs to reshape the data.
-- **Binary formats** (Avro, Protobuf, compressed) from a message source: pass through and let consumers decode them.
+- **Other formats**: pass through only payloads that Eventstream can process and route: JSON, CSV and Avro (see [Supported data formats](https://learn.microsoft.com/fabric/real-time-intelligence/event-streams/data-formats)). Decode anything else (Protobuf, compressed or proprietary payloads) into a `Struct` in the connector and use JSON.
 - **Plain strings**: do not emit `STRING` values. `ByteArrayConverter` rejects them and `JsonConverter` turns them into a quoted JSON string. Emit UTF-8 bytes (pass-through) or wrap them in a `Struct` (JSON).
 - **Keys** are always serialized as JSON with a schema by the service, whatever the value format.
 - The *Data converter component* is set **per package version**. Check it after every upload.
