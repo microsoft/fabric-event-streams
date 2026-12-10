@@ -49,6 +49,8 @@ pwsh scripts/local-e2e.ps1        # Windows PowerShell
 
 The end-to-end script builds the package, starts Kafka and Kafka Connect in Docker, validates the configuration, creates the connector, reads records from the destination topic, checks that no other topic was written to, and restarts the connector. It ends with `PASSED`.
 
+With a real source that has no new data, fewer records may arrive than expected. If that happens within a minute while the connector is `RUNNING`, the script asks you to create or change data in the source and waits up to 15 minutes, printing the count as records arrive. Use `-DataWaitMinutes` / `--data-wait-minutes` to change the limit (`0` turns it off). Non-interactive runs, such as CI or AI agents, fail at once instead of waiting. After the restart, numeric positions (such as the demo source's) must advance; for other positions (tokens, cursors, replay IDs) the check is that the connector is `RUNNING` again and every partition still has its committed offset.
+
 Already have a connector zip (open-source or from a vendor)? See [Test an existing connector package](#test-an-existing-connector-package).
 
 ## Repository layout
@@ -377,7 +379,7 @@ What runs:
 - **Settings emulation and package checks** without building the kit: `mvn verify -Dpackage.zip=<zip> -Dfabric.source=<json>` (you can also run it on its own). It writes `target/fabric/connector.local.json` and `fabric-settings.md`, fails on settings that would not work in Fabric, and checks the zip the way Fabric does on upload: the JARs anywhere in the zip contain exactly one source connector, and it matches `className`. Bundled Kafka or SLF4J JARs and duplicate JAR names are reported as warnings (`target/fabric/package-warnings.txt`, printed by the scripts), not failures: Fabric accepts such packages and loads Kafka and SLF4J classes from the runtime, but plugin classes in a bundled Kafka JAR (for example `JsonConverter` in `connect-json`) would come from the package.
 - **The local end-to-end test**: the zip is extracted to `target/plugin-zip/` (deleted at the end unless you keep the containers), which the worker loads through `PLUGIN_DIR`. Then the plugin is loaded, the config validates, the connector and tasks run, records arrive on the destination topic and no other topic is written to, and after a restart the connector is `RUNNING` again with committed source offsets.
 
-At least one record is required (`--expect-records` / `-ExpectRecords` to change it), so point the connector at a source that has data. From the containers, a source on your machine is reachable as `host.docker.internal`; a source in Docker can be added to `local/docker-compose.yml`.
+At least one record is required (`--expect-records` / `-ExpectRecords` to change it), so point the connector at a source that has data, or create data when the script asks for it. From the containers, a source on your machine is reachable as `host.docker.internal`; a source in Docker can be added to `local/docker-compose.yml`.
 
 With Docker Desktop's Hyper-V backend on Windows, Docker asks once to share `target/plugin-zip`; the run waits until you approve.
 
