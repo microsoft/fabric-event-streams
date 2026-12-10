@@ -582,7 +582,7 @@ You can rename labels, edit descriptions, reorder fields, add placeholder text, 
 
 1. In Real-Time hub, select your connector's tile (or **Connect** on the custom stream connector item).
 2. Create or select a **connection**. Its server, username/password or API key become the `${server}`, `${username}`, `${password}` and `${key}` variables.
-3. **ClassName**: the fully-qualified connector class, e.g. `com.example.connector.StarterSourceConnector`.
+3. **ClassName**: filled in from the package. Check that it is your connector class, e.g. `com.example.connector.StarterSourceConnector`.
 4. **Configurations**: the form designed in [Design the connector settings](#design-the-connector-settings). With the [default values](#prefill-the-topic-and-credentials-with-default-values) set, the topic and credential fields are already filled in and only the source-specific keys need input, e.g. `source.partitions` = `p0,p1,p2`. Without default values, enter the variables yourself:
 
    | Key | Value |
