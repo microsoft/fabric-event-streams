@@ -159,9 +159,12 @@ step "Wait for connector and tasks to be RUNNING"
 wait_running
 
 step "Read $EXPECT_RECORDS record(s) from '$TOPIC'"
-COUNT=$(topic_record_count)
-for _ in $(seq 1 30); do [[ "$COUNT" -ge "$EXPECT_RECORDS" ]] && break; sleep 2; COUNT=$(topic_record_count); done
-if [[ "$COUNT" -lt "$EXPECT_RECORDS" && "$DATA_WAIT_MINUTES" -gt 0 ]]; then
+COUNT=0
+if [[ "$DATA_WAIT_MINUTES" -gt 0 ]]; then
+  COUNT=$(topic_record_count)
+  for _ in $(seq 1 30); do [[ "$COUNT" -ge "$EXPECT_RECORDS" ]] && break; sleep 2; COUNT=$(topic_record_count); done
+fi
+if [[ "$DATA_WAIT_MINUTES" -gt 0 && "$COUNT" -lt "$EXPECT_RECORDS" ]]; then
   # A real source may simply have no data yet. While the connector is healthy, ask the user to create some.
   printf '\nOnly %s of %s record(s) so far and the connector is RUNNING: the source probably has no new data.\n' "$COUNT" "$EXPECT_RECORDS"
   echo "Create or change data in the source now (for example insert or update rows, or send messages)."
@@ -192,8 +195,11 @@ if [[ -z "$PLUGIN_ZIP" ]]; then
   # tokens, cursors or replay IDs) may produce nothing new after the restart, so they get the offsets-kept check.
   for _ in $(seq 1 30); do if has_offsets; then break; fi; sleep 2; done
   has_offsets || fail "no committed offsets before restart"
-  POSITIONS=$(curl -sf "$CONNECT/connectors/$NAME/offsets" | { grep -o '"position":"[^"]*"' || true; })
-  if printf '%s\n' "$POSITIONS" | grep -v '^$' | grep -qv '^"position":"[0-9]*"$'; then
+  # Opaque unless every partition's committed position is a string of digits (as in the demo source).
+  OFFSETS_JSON=$(curl -sf "$CONNECT/connectors/$NAME/offsets" || true)
+  N_PARTITIONS=$(printf '%s' "$OFFSETS_JSON" | { grep -o '"partition":{' || true; } | wc -l)
+  N_NUMERIC=$(printf '%s' "$OFFSETS_JSON" | { grep -o '"position":"[0-9][0-9]*"' || true; } | wc -l)
+  if [[ "$N_NUMERIC" -eq 0 || "$N_NUMERIC" -ne "$N_PARTITIONS" ]]; then
     OPAQUE_POSITIONS=1
   fi
 fi

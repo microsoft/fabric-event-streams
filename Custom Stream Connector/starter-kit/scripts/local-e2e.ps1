@@ -149,11 +149,11 @@ try {
     Wait-Running
 
     Step "Read $ExpectRecords record(s) from '$Topic'"
-    $count = Get-TopicRecordCount
-    if ($count -lt $ExpectRecords) {
+    if ($DataWaitMinutes -gt 0) {
+        $count = Get-TopicRecordCount
         for ($i = 0; $i -lt 30 -and $count -lt $ExpectRecords; $i++) { Start-Sleep 2; $count = Get-TopicRecordCount }
     }
-    if ($count -lt $ExpectRecords -and $DataWaitMinutes -gt 0) {
+    if ($DataWaitMinutes -gt 0 -and $count -lt $ExpectRecords) {
         # A real source may simply have no data yet. While the connector is healthy, ask the user to create some.
         Write-Host ("`nOnly $count of $ExpectRecords record(s) so far and the connector is RUNNING: the source probably has no new data.`n" +
             "Create or change data in the source now (for example insert or update rows, or send messages).`n" +
