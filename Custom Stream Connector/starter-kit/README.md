@@ -267,37 +267,55 @@ Use SLF4J (`LoggerFactory.getLogger`). Log at INFO for lifecycle events, DEBUG f
 
 ## Develop with an AI agent
 
-[`AGENTS.md`](AGENTS.md) contains the platform rules, the files to change, the commands to run and the definition of done. Codex, GitHub Copilot and Cursor read it automatically; Claude Code and Gemini CLI read it through [`CLAUDE.md`](CLAUDE.md) and [`GEMINI.md`](GEMINI.md). Start the agent in this folder (the one with `pom.xml`). A good starting prompt:
+[`AGENTS.md`](AGENTS.md) contains the platform rules, the files to change, the commands to run and the definition of done. Codex, GitHub Copilot and Cursor read it automatically; Claude Code and Gemini CLI read it through [`CLAUDE.md`](CLAUDE.md) and [`GEMINI.md`](GEMINI.md). Start the agent in this folder (the one with `pom.xml`).
 
-> Implement a source connector for **&lt;your system&gt;** in this repository. Read AGENTS.md first. It should read **&lt;what data&gt;** using **&lt;client library / API&gt;**, authenticate with **&lt;auth method&gt;**, and treat **&lt;tables / shards / ...&gt;** as source partitions. Keep the demo client working. Finish only when `mvn verify` and `scripts/local-e2e` pass.
-
-Prompts for each stage. AGENTS.md gives the agent the rules, so a prompt only needs to say what you want.
+AGENTS.md gives the agent the rules, so each prompt only needs to say what you want. Replace the values in angle brackets, and use the prompts in order.
 
 **Build your own connector**
 
-> Read README.md. I want a source connector for **&lt;system&gt;** that reads **&lt;what data&gt;** using **&lt;client library / API&gt;**. Recommend JSON or pass-through output, and explain how to model source partitions and offsets. Don't write code yet.
+1. **Plan.** The agent proposes a design without writing code.
 
-> *(the starting prompt above)*
+   > Read README.md. I want a source connector for **&lt;your system&gt;** that reads **&lt;what data&gt;** using **&lt;client library / API&gt;**. Recommend JSON or pass-through output, and explain how to model source partitions and offsets. Don't write code yet.
 
-> Run `scripts/local-e2e` with `-Keep` and show me the records in Kafka UI.
+2. **Implement.** This is the main prompt. You can also start here and skip the plan.
 
-> Review the connector against [Platform constraints](#platform-constraints) and [Source connector best practices](#source-connector-best-practices): token renewal, restart and resume, recovery from a source outage, and memory use with large batches. List the gaps before you change anything.
+   > Implement a source connector for **&lt;your system&gt;** in this repository. Read AGENTS.md first. It should read **&lt;what data&gt;** using **&lt;client library / API&gt;**, authenticate with **&lt;auth method&gt;**, and treat **&lt;tables / shards / ...&gt;** as source partitions. Keep the demo client working. Finish only when `mvn verify` and `scripts/local-e2e` pass.
+
+3. **Check the output format.** The tests in step 2 check that records arrive, not that they look right.
+
+   > Run `scripts/local-e2e` with `-Keep`, show me a few records from the destination topic, and check that they match the output format I chose. Give me the Kafka UI URL so that I can check the records myself.
+
+4. **Review before you ship.**
+
+   > Review the connector against [Platform constraints](#platform-constraints) and [Source connector best practices](#source-connector-best-practices): token renewal, restart and resume, recovery from a source outage, and memory use with large batches. List the gaps before you change anything.
 
 **Reuse an open-source connector**
 
-> Evaluate the open-source connector at **&lt;repository URL&gt;** for **&lt;system&gt;**. Confirm that it is a source connector, check its license and dependencies, tell me whether it outputs `Struct` values or raw bytes, and check whether its `config()` declares every setting in its documentation. Don't change anything yet.
+1. **Evaluate.**
 
-> Test the connector package `<zip>` from `<vendor>` with `scripts/local-e2e -PluginZip`. Write its Fabric settings file from the connector's documentation, and show me the records in Kafka UI.
+   > Evaluate the open-source connector at **&lt;repository URL&gt;** for **&lt;your system&gt;**. Confirm that it is a source connector, check its license and dependencies, tell me whether it outputs `Struct` values or raw bytes, and check whether its `config()` declares every setting in its documentation. Don't change anything yet.
 
-> The package checks failed for `<zip>`. Repackage it so that it contains exactly one source connector, and test it again.
+2. **Test locally.**
 
-**Deploy and operate**
+   > Test the connector package **&lt;zip&gt;** with `scripts/local-e2e -PluginZip` and `-Keep`. Write its Fabric settings file from the connector's documentation, show me a few records from the destination topic, and give me the Kafka UI URL so that I can check the records myself.
 
-> Deploy this connector to Fabric workspace `<workspace-id>` with `scripts/deploy-fabric.ps1`, and tell me which package settings I must set in Fabric.
+3. **If the package checks fail.**
 
-> I changed the connector. Release it as a new package version as described in [Release a new version](#release-a-new-version), and test it locally first.
+   > The package checks failed for **&lt;zip&gt;**. Repackage it so that it contains exactly one source connector, and test it again.
 
-> My source fails in Fabric with this error from the runtime logs: `<error>`. Reproduce it locally with the same package and settings, as described in [Reproducing a problem seen in Fabric](#reproducing-a-problem-seen-in-fabric), and explain the cause.
+**Deploy and operate (either option)**
+
+- **Deploy.**
+
+  > Deploy the connector I last tested locally to Fabric workspace **&lt;workspace-id&gt;** with `scripts/deploy-fabric.ps1`, and tell me which package settings I must set in Fabric.
+
+- **Release a new version.**
+
+  > I changed the connector. Test it locally, then release it as a new package version as described in [Release a new version](#release-a-new-version).
+
+- **Troubleshoot.**
+
+  > My source fails in Fabric with this error from the runtime logs: **&lt;error&gt;**. Reproduce it locally with the same package and settings, as described in [Reproducing a problem seen in Fabric](#reproducing-a-problem-seen-in-fabric), and explain the cause.
 
 For a complete prompt and its result, see the [USGS earthquake example](../examples/usgs-earthquakes/README.md#build-this-with-an-ai-agent).
 
