@@ -238,15 +238,17 @@ Build and test the connector in one prompt:
 
 > Implement a source connector for **&lt;your system&gt;** in this repository. Read AGENTS.md first. It should read **&lt;what data&gt;** using **&lt;client library / API&gt;**, authenticate with **&lt;auth method&gt;**, and treat **&lt;tables / shards / ...&gt;** as source partitions. Keep the demo client working. Finish only when `mvn verify` and `scripts/local-e2e` pass.
 
-Or work step by step, so that you can approve the design, see the output, and find gaps before you ship:
+Or work step by step, so that you can approve the design, see the output, and find gaps before you ship. Step 2 uses the same prompt:
 
 1. **Plan.** The agent proposes a design without writing code.
 
    > Read README.md. I want a source connector for **&lt;your system&gt;** that reads **&lt;what data&gt;** using **&lt;client library / API&gt;**. Recommend JSON or pass-through output, and explain how to model source partitions and offsets. Don't write code yet.
 
-2. **Implement.** When you agree on the design, send the prompt above.
+2. **Implement and test locally.** When you agree on the design, send:
 
-3. **Check the output format.** The checks in the prompt above confirm that records arrive, not that they look right.
+   > Implement a source connector for **&lt;your system&gt;** in this repository. Read AGENTS.md first. It should read **&lt;what data&gt;** using **&lt;client library / API&gt;**, authenticate with **&lt;auth method&gt;**, and treat **&lt;tables / shards / ...&gt;** as source partitions. Keep the demo client working. Finish only when `mvn verify` and `scripts/local-e2e` pass.
+
+3. **Check the output format.** The checks in step 2 confirm that records arrive, not that they look right.
 
    > Run `scripts/local-e2e` with `-Keep`, show me a few records from the destination topic, and check that they match the output format I chose. Give me the Kafka UI URL so that I can check the records myself.
 
