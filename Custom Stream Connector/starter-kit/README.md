@@ -230,13 +230,13 @@ To use it, implement `discoverPartitions()` in your `SourceClient`. Return `Opti
 
 [`AGENTS.md`](AGENTS.md) contains the platform rules, the files to change, the commands to run and the definition of done. Codex, GitHub Copilot and Cursor read it automatically; Claude Code and Gemini CLI read it through [`CLAUDE.md`](CLAUDE.md) and [`GEMINI.md`](GEMINI.md). Start the agent in this folder (the one with `pom.xml`).
 
-AGENTS.md gives the agent the rules, so each prompt only needs to say what you want. Replace the values in angle brackets.
+AGENTS.md gives the agent the rules, so each prompt only needs to say what you want. Replace the values in angle brackets. To choose the output format, see [Choose the output format](#choose-the-output-format).
 
 **Build your own connector**
 
 Build and test the connector in one prompt:
 
-> Implement a source connector for **&lt;your system&gt;** in this repository. Read AGENTS.md first. It should read **&lt;what data&gt;** using **&lt;client library / API&gt;**, authenticate with **&lt;auth method&gt;**, and treat **&lt;tables / shards / ...&gt;** as source partitions. Keep the demo client working. Finish only when `mvn verify` and `scripts/local-e2e` pass.
+> Implement a source connector for **&lt;your system&gt;** in this repository. Read AGENTS.md first. It should read **&lt;what data&gt;** using **&lt;client library / API&gt;**, authenticate with **&lt;auth method&gt;**, and treat **&lt;tables / shards / ...&gt;** as source partitions. Output **&lt;JSON structs / raw bytes (pass-through)&gt;**. Keep the demo client working. Finish only when `mvn verify` and `scripts/local-e2e` pass.
 
 Or work step by step, so that you can approve the design, see the output, and find gaps before you ship. Step 2 uses the same prompt:
 
@@ -246,7 +246,7 @@ Or work step by step, so that you can approve the design, see the output, and fi
 
 2. **Implement and test locally.** When you agree on the design, send:
 
-   > Implement a source connector for **&lt;your system&gt;** in this repository. Read AGENTS.md first. It should read **&lt;what data&gt;** using **&lt;client library / API&gt;**, authenticate with **&lt;auth method&gt;**, and treat **&lt;tables / shards / ...&gt;** as source partitions. Keep the demo client working. Finish only when `mvn verify` and `scripts/local-e2e` pass.
+   > Implement a source connector for **&lt;your system&gt;** in this repository. Read AGENTS.md first. It should read **&lt;what data&gt;** using **&lt;client library / API&gt;**, authenticate with **&lt;auth method&gt;**, and treat **&lt;tables / shards / ...&gt;** as source partitions. Output **&lt;JSON structs / raw bytes (pass-through)&gt;**. Keep the demo client working. Finish only when `mvn verify` and `scripts/local-e2e` pass.
 
 3. **Check the output format.** The checks in step 2 confirm that records arrive, not that they look right.
 
