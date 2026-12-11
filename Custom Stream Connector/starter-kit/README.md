@@ -510,7 +510,7 @@ In Fabric you only have the source status, data preview and the source's runtime
 3. Select the zip, enter a name, description and icon, choose the workspace, and select **Finish + upload**.
 4. **Required:** design the connector settings for the uploaded version, at least the Data converter component. See the next section.
 
-See [Add a custom stream connector to an eventstream](https://learn.microsoft.com/fabric/real-time-intelligence/event-streams/add-custom-stream-connector) for screenshots and for managing package versions.
+See [Upload and manage a custom stream connector](https://learn.microsoft.com/fabric/real-time-intelligence/event-streams/custom-connector-upload-manage) for screenshots and for managing package versions, and [Add a custom stream connector to an eventstream](https://learn.microsoft.com/fabric/real-time-intelligence/event-streams/add-custom-stream-connector) for adding the source.
 
 ## Design the connector settings
 
@@ -597,7 +597,7 @@ You can rename labels, edit descriptions, reorder fields, add placeholder text, 
 
 | System variable | Value |
 |-----------------|-------|
-| `${es_topic}` | The Eventstream topic the connector must write to. |
+| `${es_topic}` | The eventstream topic the connector must write to. |
 | `${server}` | Server address stored in the connection. |
 | `${username}` / `${password}` | Credentials stored in the connection (username/password auth). |
 | `${key}` | API key stored in the connection (API key auth). |
@@ -697,7 +697,7 @@ To check the result, call [Get Eventstream Topology](https://learn.microsoft.com
 | A credential or server value arrives literally as `${...}` | The variable was not the entire value. See the resolution rules under [Add the connector](#add-the-connector-to-an-eventstream). |
 | Source fails with *"Connector validation failed, please retry the request."* | The source configuration contains `transforms`, which the Eventstream runtime sets itself (SMTs are not supported). Remove it. `transforms.*` keys without a `transforms` list are ignored. See [Platform constraints](#platform-constraints). |
 | `NoSuchMethodError` / `ClassCastException` / `LinkageError` at startup | Kafka, Connect or SLF4J bundled in the package. Make them `provided`. |
-| Task stays RUNNING but no records arrive; the worker log repeats `UNKNOWN_TOPIC_OR_PARTITION` (locally) or a topic authorization error | Records sent to a topic other than the eventstream topic, or `topic` not set to `${es_topic}`. |
+| Task stays RUNNING but no records arrive, and the status and runtime logs show no error; locally, the worker log repeats `UNKNOWN_TOPIC_OR_PARTITION` | Records sent to a topic other than the eventstream topic, or `topic` not set to `${es_topic}`. |
 | Locally, the task is RUNNING but no records arrive, and the worker log has no topic errors | The container cannot reach the source, or the credentials are wrong. A source on your machine is reachable as `host.docker.internal`, not `localhost`. Check the worker log. |
 | Data replayed from the beginning | The connector started without committed offsets (for example a newly added source); `fetch` was called with `afterPosition == null`. |
 | `RecordTooLargeException` / `MESSAGE_TOO_LARGE` | A record is too large for the eventstream topic. Split or trim it. |
