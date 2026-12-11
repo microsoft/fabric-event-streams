@@ -7,7 +7,7 @@ This repository is a working connector that you change into yours. It includes:
 - A runnable Kafka Connect source connector (Java 17, Kafka 3.9) with a demo data generator.
 - A clear boundary (`SourceClient`) where you plug in your data source. Offsets, task distribution, record creation and single-topic routing already work.
 - **Platform contract tests** that fail if your connector breaks a rule the managed service depends on.
-- A local environment (Docker) that behaves like the service: one destination topic, no topic auto-creation, 4 MB event limit, the same worker limits and the same processing of your Fabric settings.
+- A local environment (Docker) that behaves like the service: one eventstream topic (`${es_topic}`), no topic auto-creation, 4 MB event limit, the same worker limits and the same processing of your Fabric settings.
 - One command that builds, deploys and verifies the connector locally, with a web UI (Kafka UI) to browse topics, records and the connector.
 - The same local checks for a connector you **did not build here** (an open-source or third-party zip), without changing any code.
 - [`AGENTS.md`](AGENTS.md) with the same rules written for AI coding agents.
@@ -47,7 +47,7 @@ bash scripts/local-e2e.sh         # macOS / Linux / WSL
 pwsh scripts/local-e2e.ps1        # Windows PowerShell
 ```
 
-The end-to-end script builds the package, starts Kafka and Kafka Connect in Docker, validates the configuration, creates the connector, reads records from the destination topic, checks that no other topic was written to, and restarts the connector. It ends with `PASSED`.
+The end-to-end script builds the package, starts Kafka and Kafka Connect in Docker, validates the configuration, creates the connector, reads records from the eventstream topic, checks that no other topic was written to, and restarts the connector. It ends with `PASSED`.
 
 With a real source that has no new data, fewer records may arrive than expected. If that happens within a minute while the connector is `RUNNING`, the script asks you to create or change data in the source and waits up to 15 minutes, printing the count as records arrive. Use `-DataWaitMinutes` / `--data-wait-minutes` to change the limit (`0` turns it off). Non-interactive runs, such as CI or AI agents, fail at once instead of waiting. After the restart, numeric positions (such as the demo source's) must advance; for other positions (tokens, cursors, replay IDs) the check is that the connector is `RUNNING` again and every partition still has its committed offset.
 
@@ -87,9 +87,9 @@ The service runs your connector on a managed Kafka Connect 3.9 cluster and write
 | # | Constraint | What to do |
 |---|------------|------------|
 | 1 | **Source connectors only.** | Extend `SourceConnector` / `SourceTask`. Sink connectors are not supported. |
-| 2 | **Exactly one destination topic.** The destination is a single event hub. The connector cannot create topics, and there are no other topics to write to. | Send every record to the `topic` config. Build records only through `RecordFactory`. Do not derive topic names from tables, event types, etc.; put that information in the record key, value or headers instead. Do not use `RegexRouter` or similar transforms to fan out to multiple topics. |
-| 3 | **The destination topic is provided by Eventstream** through the `${es_topic}` system variable. | Keep a required `topic` config. Users set it to `${es_topic}` in the Fabric wizard; never a literal name. |
-| 4 | **Do not choose destination partitions.** The partition count belongs to the destination. | Leave `kafkaPartition` `null`. Use the record key when related records must stay in order (same key → same partition). |
+| 2 | **Exactly one eventstream topic.** The eventstream topic is a single event hub. The connector cannot create topics, and there are no other topics to write to. | Send every record to the `topic` config. Build records only through `RecordFactory`. Do not derive topic names from tables, event types, etc.; put that information in the record key, value or headers instead. Do not use `RegexRouter` or similar transforms to fan out to multiple topics. |
+| 3 | **The eventstream topic is provided by Eventstream** through the `${es_topic}` system variable. | Keep a required `topic` config. Users set it to `${es_topic}` in the Fabric wizard; never a literal name. |
+| 4 | **Do not choose partitions.** The partition count belongs to the eventstream topic. | Leave `kafkaPartition` `null`. Use the record key when related records must stay in order (same key → same partition). |
 | 5 | **Event size.** Eventstream rejects events larger than its *max event size* (key + value + headers), a per-eventstream setting between 1 and 20 MB. New eventstreams default to 5 MB; the kit tests with 4 MB to leave headroom. | Keep records well below that. Split or trim large payloads. The local broker and `PlatformContractTest` enforce 4 MB. |
 | 6 | **At-least-once delivery.** Exactly-once source delivery is not enabled. After a failure or restart some records can be delivered again. | Make positions precise, and include an id in each record so consumers can de-duplicate. |
 | 7 | **Offsets are your restart point.** The service stores offsets and gives them back after restarts, scale events, pause/resume and config updates. | Put enough into `sourceOffset` to resume right after the last delivered item. Use only String/Number/Boolean values. Keep `sourcePartition` stable forever. |
@@ -250,7 +250,7 @@ Or work step by step, so that you can approve the design, see the output, and fi
 
 3. **Check the output format.** The checks in step 2 confirm that records arrive, not that they look right.
 
-   > Run `scripts/local-e2e` with `-Keep`, show me a few records from the destination topic, and check that they match the output format I chose. Give me the Kafka UI URL so that I can check the records myself.
+   > Run `scripts/local-e2e` with `-Keep`, show me a few records from the eventstream topic, and check that they match the output format I chose. Give me the Kafka UI URL so that I can check the records myself.
 
 4. **Review before you ship.**
 
@@ -266,7 +266,7 @@ Work step by step, and decide whether to use the connector after you evaluate it
 
 2. **Test locally and check the output format.**
 
-   > Test the connector package **&lt;zip&gt;** with `scripts/local-e2e -PluginZip` and `-Keep`. Write its Fabric settings file from the connector's documentation, show me a few records from the destination topic, and check that they match the output format you found in the evaluation. Give me the Kafka UI URL so that I can check the records myself.
+   > Test the connector package **&lt;zip&gt;** with `scripts/local-e2e -PluginZip` and `-Keep`. Write its Fabric settings file from the connector's documentation, show me a few records from the eventstream topic, and check that they match the output format you found in the evaluation. Give me the Kafka UI URL so that I can check the records myself.
 
    If the package checks fail, send:
 
@@ -353,7 +353,7 @@ The local environment (`local/docker-compose.yml`) emulates the service where it
 | Kafka Connect 3.9 on Java 17 | `local/connect.Dockerfile`: Apache Kafka 3.9 on the Microsoft Build of OpenJDK 17 (built on first run) |
 | Worker resources: 1 CPU, 4 GB memory, `-Xms2g -Xmx3g` heap, 64 MiB writable `/tmp` | Same limits on the `connect` container |
 | Worker settings (converters, producer/consumer timeouts, offset flush interval, 32 MB producer request size) | `local/connect-distributed.properties` |
-| One destination topic, no topic creation, max event size | Broker with auto-creation off, only `eventstream-target`, `message.max.bytes` 4 MB |
+| One eventstream topic, no topic creation, max event size | Broker with auto-creation off, only `eventstream-target`, `message.max.bytes` 4 MB |
 | Fabric settings → connector config: Data converter component, connection variables, `${es_topic}`, dropped empty values, `tasks.max` (1 unless set in Configurations) | `local/fabric-source.json`, processed by `FabricSourceEmulator` during `mvn verify` |
 
 **`local/fabric-source.json` is the one place to configure the connector locally**, and it contains exactly what you will set in Fabric: the package's Data converter component, the connection, and the configurations. `mvn verify` converts it into the Kafka Connect config the service would create (`target/fabric/connector.local.json`), and writes `target/fabric/fabric-settings.md`, a sheet of the settings to enter in Fabric. The end-to-end scripts print this sheet when they pass. The build fails on settings that would silently misbehave in Fabric, for example `Bearer ${key}` (variables only work as the entire value), `${password}` with an API key connection, `${env:...}` in configurations, or no topic at all.
@@ -403,13 +403,13 @@ You can run the same Fabric settings emulation and checks on a connector you did
 What runs:
 
 - **Settings emulation and package checks** without building the kit: `mvn verify -Dpackage.zip=<zip> -Dfabric.source=<json>` (you can also run it on its own). It writes `target/fabric/connector.local.json` and `fabric-settings.md`, fails on settings that would not work in Fabric, and checks the zip the way Fabric does on upload: the JARs anywhere in the zip contain exactly one source connector, and it matches `className`. Bundled Kafka or SLF4J JARs and duplicate JAR names are reported as warnings (`target/fabric/package-warnings.txt`, printed by the scripts), not failures: Fabric accepts such packages and loads Kafka and SLF4J classes from the runtime, but plugin classes in a bundled Kafka JAR (for example `JsonConverter` in `connect-json`) would come from the package.
-- **The local end-to-end test**: the zip is extracted to `target/plugin-zip/` (deleted at the end unless you keep the containers), which the worker loads through `PLUGIN_DIR`. Then the plugin is loaded, the config validates, the connector and tasks run, records arrive on the destination topic and no other topic is written to, and after a restart the connector is `RUNNING` again with committed source offsets.
+- **The local end-to-end test**: the zip is extracted to `target/plugin-zip/` (deleted at the end unless you keep the containers), which the worker loads through `PLUGIN_DIR`. Then the plugin is loaded, the config validates, the connector and tasks run, records arrive on the eventstream topic and no other topic is written to, and after a restart the connector is `RUNNING` again with committed source offsets.
 
 At least one record is required (`--expect-records` / `-ExpectRecords` to change it), so point the connector at a source that has data, or create data when the script asks for it. From the containers, a source on your machine is reachable as `host.docker.internal`; a source in Docker can be added to `local/docker-compose.yml`.
 
 With Docker Desktop's Hyper-V backend on Windows, Docker asks once to share `target/plugin-zip`; the run waits until you approve.
 
-These checks cannot tell you whether a third-party connector follows the rest of the [platform constraints](#platform-constraints), such as how it handles errors and secrets or whether it writes one topic per table. Check those in its documentation, and watch it in the Kafka UI: records written to any topic other than the destination never arrive, locally or in Fabric, and the task keeps running without an error. Common examples: CDC connectors (Debezium) write to a topic named after each table, even when they capture only one table, and routing those records to the destination topic needs an SMT, which custom stream connectors don't support (use the built-in Eventstream CDC sources for MySQL, PostgreSQL, SQL Server, Oracle, or MongoDB); and connectors that emit strings need the JSON Data converter component.
+These checks cannot tell you whether a third-party connector follows the rest of the [platform constraints](#platform-constraints), such as how it handles errors and secrets or whether it writes one topic per table. Check those in its documentation, and watch it in the Kafka UI: records written to any topic other than the eventstream topic never arrive, locally or in Fabric, and the task keeps running without an error. Common examples: CDC connectors (Debezium) write to a topic named after each table, even when they capture only one table, and routing those records to the eventstream topic needs an SMT, which custom stream connectors don't support (use the built-in Eventstream CDC sources for MySQL, PostgreSQL, SQL Server, Oracle, or MongoDB); and connectors that emit strings need the JSON Data converter component.
 
 ### End-to-end with a real Event Hubs namespace (optional)
 
@@ -491,7 +491,7 @@ Resetting offsets is also the way to test "first start" behaviour (`fetch` with 
 
 1. Put the same **Data converter component**, **connection** and **Configurations** as in Fabric into `local/fabric-source.json` (secrets as `${env:...}` in `connection`), and test the same package (the zip you uploaded, with [`--plugin-zip`](#test-an-existing-connector-package)) or code version.
 2. Point the connector at the real source, if it is reachable from your machine.
-3. To also test the destination side (authentication, size limits, throttling), use the [Event Hubs profile](#end-to-end-with-a-real-event-hubs-namespace-optional).
+3. To also test the Event Hubs side (authentication, size limits, throttling), use the [Event Hubs profile](#end-to-end-with-a-real-event-hubs-namespace-optional).
 
 ### Make the connector debuggable in Fabric
 
@@ -546,7 +546,7 @@ Users never see these. Get them right for every version:
 
 ### Prefill the topic and credentials with default values
 
-Your connector receives the eventstream's topic and the connection's server and credentials through the system variables `${es_topic}`, `${server}`, `${username}`, `${password}` and `${key}`. In the designer, set them as the **Default value** of the matching user-facing settings. The Connect wizard then shows them already filled in, so users only enter the source-specific settings. For this kit:
+Your connector receives the eventstream topic and the connection's server and credentials through the system variables `${es_topic}`, `${server}`, `${username}`, `${password}` and `${key}`. In the designer, set them as the **Default value** of the matching user-facing settings. The Connect wizard then shows them already filled in, so users only enter the source-specific settings. For this kit:
 
 | Setting (key) | Default value |
 |---------------|---------------|
@@ -697,10 +697,10 @@ To check the result, call [Get Eventstream Topology](https://learn.microsoft.com
 | A credential or server value arrives literally as `${...}` | The variable was not the entire value. See the resolution rules under [Add the connector](#add-the-connector-to-an-eventstream). |
 | Source fails with *"Connector validation failed, please retry the request."* | The source configuration contains `transforms`, which the Eventstream runtime sets itself (SMTs are not supported). Remove it. `transforms.*` keys without a `transforms` list are ignored. See [Platform constraints](#platform-constraints). |
 | `NoSuchMethodError` / `ClassCastException` / `LinkageError` at startup | Kafka, Connect or SLF4J bundled in the package. Make them `provided`. |
-| Task stays RUNNING but no records arrive; the worker log repeats `UNKNOWN_TOPIC_OR_PARTITION` (locally) or a topic authorization error | Records sent to a topic other than the destination, or `topic` not set to `${es_topic}`. |
+| Task stays RUNNING but no records arrive; the worker log repeats `UNKNOWN_TOPIC_OR_PARTITION` (locally) or a topic authorization error | Records sent to a topic other than the eventstream topic, or `topic` not set to `${es_topic}`. |
 | Locally, the task is RUNNING but no records arrive, and the worker log has no topic errors | The container cannot reach the source, or the credentials are wrong. A source on your machine is reachable as `host.docker.internal`, not `localhost`. Check the worker log. |
 | Data replayed from the beginning | The connector started without committed offsets (for example a newly added source); `fetch` was called with `afterPosition == null`. |
-| `RecordTooLargeException` / `MESSAGE_TOO_LARGE` | A record is too large for the destination. Split or trim it. |
+| `RecordTooLargeException` / `MESSAGE_TOO_LARGE` | A record is too large for the eventstream topic. Split or trim it. |
 | Duplicates after a restart | Expected with at-least-once delivery. Check that positions are exact and that consumers de-duplicate. |
 | Gaps after a restart | `sourceOffset` does not describe the last delivered item, or `fetch` skips items after `afterPosition`. |
 | Task stuck in stopping, rebalances time out | `poll()` blocks too long. Return within seconds. |

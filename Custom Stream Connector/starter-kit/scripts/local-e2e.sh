@@ -7,7 +7,7 @@
 #                     run, then the same local test.
 #   --fabric-source   the Fabric settings to test (default local/fabric-source.json). Use your own file with
 #                     --plugin-zip so that the kit's sample is not overwritten. The connector class is its className.
-#   --expect-records  records that must arrive on the destination topic (default 1 with --plugin-zip, 10 otherwise)
+#   --expect-records  records that must arrive on the eventstream topic (default 1 with --plugin-zip, 10 otherwise)
 #   --data-wait-minutes  when fewer records arrive within a minute while the connector is RUNNING (a real source with
 #                     no new data), ask the user to create data in the source and wait up to this many minutes.
 #                     Default 15 in an interactive terminal, 0 (fail at once) otherwise, as in CI and agent runs.
@@ -184,7 +184,7 @@ printf '%s\n' "$RECORDS" | head -n 10 || true
 COUNT=$(printf '%s\n' "$RECORDS" | grep -c . || true)
 [[ "$COUNT" -ge "$EXPECT_RECORDS" ]] || fail "expected $EXPECT_RECORDS record(s) on $TOPIC, got $COUNT. Is the source reachable, and does it have data?"
 
-step "Only the destination topic was written to"
+step "Only the eventstream topic was written to"
 TOPICS=$("${COMPOSE[@]}" exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list \
   | grep -v -E "^(__consumer_offsets|_connect-.*|$TOPIC)$" || true)
 [[ -z "$TOPICS" ]] || fail "unexpected topics: $TOPICS"

@@ -14,7 +14,7 @@ import java.util.Map;
 /**
  * The ONLY place where {@link SourceRecord}s are created.
  *
- * <p><b>Single topic.</b> The destination (an Eventstream / Event Hubs entity) exposes exactly one topic, and topics
+ * <p><b>Single topic.</b> The eventstream topic (an Event Hubs entity) is the only topic, and topics
  * cannot be created by the connector. This factory binds the topic once, from the {@code topic} config; callers
  * cannot choose another one. Do not create {@code SourceRecord}s anywhere else and do not route records by topic
  * name (use the record key or a field in the value instead).</p>

@@ -21,7 +21,7 @@ import java.util.Map;
  *
  * <p>Platform rules (see README "Platform constraints"):</p>
  * <ul>
- *   <li>{@link #TOPIC_CONFIG} is required. The destination has exactly ONE topic and every record must be sent to
+ *   <li>{@link #TOPIC_CONFIG} is required. The eventstream has exactly ONE topic and every record must be sent to
  *       it.</li>
  *   <li>Do not define keys that the platform owns: {@code name}, {@code connector.class}, {@code tasks.max},
  *       {@code key.converter*}, {@code value.converter*}, {@code header.converter*}, {@code transforms*},
@@ -32,14 +32,14 @@ import java.util.Map;
  */
 public class StarterSourceConnectorConfig extends AbstractConfig {
 
-    private static final String GROUP_DESTINATION = "Destination";
+    private static final String GROUP_EVENTSTREAM = "Eventstream";
     private static final String GROUP_SOURCE = "Source";
     private static final String GROUP_PERFORMANCE = "Performance";
 
-    // ---- Destination ----------------------------------------------------------------------------------------
+    // ---- Eventstream ----------------------------------------------------------------------------------------
     public static final String TOPIC_CONFIG = "topic";
     private static final String TOPIC_DOC =
-            "Name of the destination topic (the Eventstream's event hub). All records are written to this topic.";
+            "Name of the eventstream topic (the eventstream's event hub). All records are written to this topic.";
 
     // ---- Source (TODO(you): replace with the settings your data source needs) --------------------------------
     public static final String SOURCE_ENDPOINT_CONFIG = "source.endpoint";
@@ -75,7 +75,7 @@ public class StarterSourceConnectorConfig extends AbstractConfig {
 
     private static final ConfigDef CONFIG_DEF = new ConfigDef()
             .define(TOPIC_CONFIG, Type.STRING, ConfigDef.NO_DEFAULT_VALUE, new ConfigDef.NonEmptyStringWithoutControlChars(),
-                    Importance.HIGH, TOPIC_DOC, GROUP_DESTINATION, 1, Width.MEDIUM, "Destination topic")
+                    Importance.HIGH, TOPIC_DOC, GROUP_EVENTSTREAM, 1, Width.MEDIUM, "Eventstream topic")
             .define(SOURCE_ENDPOINT_CONFIG, Type.STRING, ConfigDef.NO_DEFAULT_VALUE, new ConfigDef.NonEmptyString(),
                     Importance.HIGH, SOURCE_ENDPOINT_DOC, GROUP_SOURCE, 1, Width.LONG, "Source endpoint")
             .define(SOURCE_API_KEY_CONFIG, Type.PASSWORD, null,
