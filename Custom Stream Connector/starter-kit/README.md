@@ -409,7 +409,21 @@ At least one record is required (`--expect-records` / `-ExpectRecords` to change
 
 With Docker Desktop's Hyper-V backend on Windows, Docker asks once to share `target/plugin-zip`; the run waits until you approve.
 
-These checks cannot tell you whether a third-party connector follows the rest of the [platform constraints](#platform-constraints), such as how it handles errors and secrets or whether it writes one topic per table. Check those in its documentation, and watch it in the Kafka UI: records written to any topic other than the eventstream topic never arrive, locally or in Fabric, and the task keeps running without an error. Common examples: CDC connectors (Debezium) write to a topic named after each table, even when they capture only one table, and routing those records to the eventstream topic needs an SMT, which custom stream connectors don't support (use the built-in Eventstream CDC sources for MySQL, PostgreSQL, SQL Server, Oracle, or MongoDB); and connectors that emit strings need the JSON Data converter component.
+These checks cannot tell you whether a third-party connector follows the rest of the [platform constraints](#platform-constraints), such as how it handles errors and secrets or whether it writes one topic per table. Check those in its documentation, and watch it in the Kafka UI: records written to any topic other than the eventstream topic never arrive, locally or in Fabric, and the task keeps running without an error. Common examples: Debezium CDC connectors (see below); and connectors that emit strings need the JSON Data converter component.
+
+**Debezium CDC connectors.** By default, Debezium writes each table to its own topic (`<topic.prefix>.<schema>.<table>`, or `<topic.prefix>.<database>.<collection>` for MongoDB), even when it captures only one table. Debezium can write every record to the eventstream topic without an SMT. Add all three settings to the source:
+
+| Setting | Value |
+|---|---|
+| `topic.naming.strategy` | `io.debezium.schema.DefaultRegexTopicNamingStrategy` |
+| `topic.regex` | `.*` |
+| `topic.replacement` | `${es_topic}` |
+
+- `topic.replacement` alone has no effect: the default naming strategy ignores it.
+- `config()` does not declare `topic.regex` or `topic.replacement`, so add them manually in the Fabric connector settings designer.
+- The record key gets a `__dbz__physicalTableIdentifier` field with the source table.
+- Deletes also produce a tombstone (empty) record; set `tombstones.on.delete=false` to skip it.
+- This works for connectors that keep their state only in source offsets. Verified with PostgreSQL (locally, Debezium 3.0) and MongoDB (locally and in Fabric). Connectors that store schema history in a Kafka topic (MySQL, SQL Server, Oracle) are not supported, because the eventstream has no topic for the schema history; use the built-in Eventstream CDC sources for them.
 
 ### End-to-end with a real Event Hubs namespace (optional)
 
@@ -697,7 +711,7 @@ To check the result, call [Get Eventstream Topology](https://learn.microsoft.com
 | A credential or server value arrives literally as `${...}` | The variable was not the entire value. See the resolution rules under [Add the connector](#add-the-connector-to-an-eventstream). |
 | Source fails with *"Connector validation failed, please retry the request."* | The source configuration contains `transforms`, which the Eventstream runtime sets itself (SMTs are not supported). Remove it. `transforms.*` keys without a `transforms` list are ignored. See [Platform constraints](#platform-constraints). |
 | `NoSuchMethodError` / `ClassCastException` / `LinkageError` at startup | Kafka, Connect or SLF4J bundled in the package. Make them `provided`. |
-| Task stays RUNNING but no records arrive, and the status and runtime logs show no error; locally, the worker log repeats `UNKNOWN_TOPIC_OR_PARTITION` | Records sent to a topic other than the eventstream topic, or `topic` not set to `${es_topic}`. |
+| Task stays RUNNING but no records arrive, and the status and runtime logs show no error; locally, the worker log repeats `UNKNOWN_TOPIC_OR_PARTITION` | Records sent to a topic other than the eventstream topic, or `topic` not set to `${es_topic}`. For Debezium, set the three topic naming settings in [Test an existing connector package](#test-an-existing-connector-package). |
 | Locally, the task is RUNNING but no records arrive, and the worker log has no topic errors | The container cannot reach the source, or the credentials are wrong. A source on your machine is reachable as `host.docker.internal`, not `localhost`. Check the worker log. |
 | Data replayed from the beginning | The connector started without committed offsets (for example a newly added source); `fetch` was called with `afterPosition == null`. |
 | `RecordTooLargeException` / `MESSAGE_TOO_LARGE` | A record is too large for the eventstream topic. Split or trim it. |
