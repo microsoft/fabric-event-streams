@@ -423,7 +423,30 @@ These checks cannot tell you whether a third-party connector follows the rest of
 - `config()` does not declare `topic.regex` or `topic.replacement`, so add them manually in the Fabric connector settings designer.
 - The record key gets a `__dbz__physicalTableIdentifier` field with the source table.
 - Deletes also produce a tombstone (empty) record; set `tombstones.on.delete=false` to skip it.
-- This works for connectors that keep their state only in source offsets. Verified with PostgreSQL (locally, Debezium 3.0) and MongoDB (locally and in Fabric). Connectors that store schema history in a Kafka topic (MySQL, SQL Server, Oracle) are not supported, because the eventstream has no topic for the schema history; use the built-in Eventstream CDC sources for them.
+- Rename the connector class (see the next paragraph): Eventstream has built-in Debezium sources, and a package whose connector class has the same name fails in Fabric.
+- Connectors that keep their state only in source offsets (PostgreSQL, MongoDB) need nothing more. Connectors that keep a schema history (MySQL, SQL Server, Oracle, Db2) store it in a Kafka topic by default, which the eventstream does not offer: the task fails with *"Error configuring an instance of KafkaSchemaHistory"*. Store it in Azure Blob Storage instead (see below).
+- Schema change events (DDL) also go to the eventstream topic; set `include.schema.changes=false` to skip them.
+- Verified with Debezium 3.x: MongoDB locally and in Fabric, MySQL with Azure Blob schema history locally and in Fabric (snapshot, insert, update, delete, `ALTER TABLE`, restart), and PostgreSQL locally.
+
+**Connector class name collision.** If the connector class has the same fully qualified name as a connector built into Eventstream (for example `io.debezium.connector.mysql.MySqlConnector`), the upload and local tests pass, but the eventstream source fails with *"Connector validation failed, please retry the request."* Add an empty subclass with a unique name to the package, list only it in `META-INF/services/org.apache.kafka.connect.source.SourceConnector`, and set **ClassName** to it:
+
+```java
+package io.debezium.connector.mysql;
+
+public class CustomerMySql extends MySqlConnector {
+}
+```
+
+**Debezium schema history in Azure Blob Storage.** Add the JARs of `io.debezium:debezium-storage-azure-blob` (same version as the connector) and their runtime dependencies to the package; the connector's plugin archive does not include them. Create a container and an account SAS for the Blob service with resource types `co` (container and object) and permissions `rwlac`; a container-scoped SAS fails, because the connector checks that the container exists. Then add:
+
+| Setting | Value |
+|---|---|
+| `schema.history.internal` | `io.debezium.storage.azure.blob.history.AzureBlobSchemaHistory` |
+| `schema.history.internal.azure.storage.account.connectionstring` | `BlobEndpoint=https://<account>.blob.core.windows.net/;SharedAccessSignature=<sas>` |
+| `schema.history.internal.azure.storage.account.container.name` | The container |
+| `schema.history.internal.azure.storage.blob.name` | A blob name unique to this source, for example `<source-name>.dat` |
+
+The connection string is a plain configuration value, not a credential of the source's connection (the connection has one credential, used for the database). Keep the SAS to these permissions and give it an expiry date.
 
 ### End-to-end with a real Event Hubs namespace (optional)
 
@@ -709,7 +732,7 @@ To check the result, call [Get Eventstream Topology](https://learn.microsoft.com
 | Values in Eventstream are Base64 strings instead of the original JSON | Raw bytes sent with **Data converter component** = JSON. Set it to None (pass-through). |
 | `local-e2e -PluginZip` fails in the package checks | The zip contains no source connector or more than one (Fabric rejects the upload the same way), or its connector is not the `className` in your settings file. Keep one connector in the package and set `className` to it. Folders in the zip and bundled Kafka JARs are only warnings. |
 | A credential or server value arrives literally as `${...}` | The variable was not the entire value. See the resolution rules under [Add the connector](#add-the-connector-to-an-eventstream). |
-| Source fails with *"Connector validation failed, please retry the request."* | The source configuration contains `transforms`, which the Eventstream runtime sets itself (SMTs are not supported). Remove it. `transforms.*` keys without a `transforms` list are ignored. See [Platform constraints](#platform-constraints). |
+| Source fails with *"Connector validation failed, please retry the request."* | The source configuration contains `transforms`, which the Eventstream runtime sets itself (SMTs are not supported). Remove it. `transforms.*` keys without a `transforms` list are ignored. See [Platform constraints](#platform-constraints). Or the connector class has the same name as a built-in Eventstream connector, such as a Debezium connector; rename it as in [Test an existing connector package](#test-an-existing-connector-package). |
 | `NoSuchMethodError` / `ClassCastException` / `LinkageError` at startup | Kafka, Connect or SLF4J bundled in the package. Make them `provided`. |
 | Task stays RUNNING but no records arrive, and the status and runtime logs show no error; locally, the worker log repeats `UNKNOWN_TOPIC_OR_PARTITION` | Records sent to a topic other than the eventstream topic, or `topic` not set to `${es_topic}`. For Debezium, set the three topic naming settings in [Test an existing connector package](#test-an-existing-connector-package). |
 | Locally, the task is RUNNING but no records arrive, and the worker log has no topic errors | The container cannot reach the source, or the credentials are wrong. A source on your machine is reachable as `host.docker.internal`, not `localhost`. Check the worker log. |
