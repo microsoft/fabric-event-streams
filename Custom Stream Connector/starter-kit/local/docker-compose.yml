@@ -1,9 +1,9 @@
 # Local stand-in for the managed service.
 #
-#   kafka            single-node Kafka 3.9 (KRaft). Topic auto-creation is DISABLED and exactly one destination topic
-#                    exists, like an Eventstream / Event Hubs destination.
+#   kafka            single-node Kafka 3.9 (KRaft). Topic auto-creation is DISABLED and exactly one eventstream topic
+#                    exists, like the eventstream topic (an Event Hubs entity).
 #   connect          Kafka Connect 3.9 worker on Java 17 (distributed mode, REST on :8083) that loads ../target/plugin.
-#   kafka-ui         Kafbat Kafka UI on http://localhost:8080 (KAFKA_UI_PORT): browse the destination topic, records,
+#   kafka-ui         Kafbat Kafka UI on http://localhost:8080 (KAFKA_UI_PORT): browse the eventstream topic, records,
 #                    consumer offsets and the connector (status, config, restart). Start: docker compose up -d kafka-ui
 #   connect-eventhubs  (profile "eventhubs") Kafka Connect standalone worker that writes to a REAL Event Hubs
 #                    namespace configured in local/.env.

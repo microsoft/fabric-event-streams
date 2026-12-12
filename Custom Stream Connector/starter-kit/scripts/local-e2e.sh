@@ -7,7 +7,10 @@
 #                     run, then the same local test.
 #   --fabric-source   the Fabric settings to test (default local/fabric-source.json). Use your own file with
 #                     --plugin-zip so that the kit's sample is not overwritten. The connector class is its className.
-#   --expect-records  records that must arrive on the destination topic (default 1 with --plugin-zip, 10 otherwise)
+#   --expect-records  records that must arrive on the eventstream topic (default 1 with --plugin-zip, 10 otherwise)
+#   --data-wait-minutes  when fewer records arrive within a minute while the connector is RUNNING (a real source with
+#                     no new data), ask the user to create data in the source and wait up to this many minutes.
+#                     Default 15 in an interactive terminal, 0 (fail at once) otherwise, as in CI and agent runs.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -20,6 +23,7 @@ KEEP=
 PLUGIN_ZIP=
 FABRIC_SOURCE=
 EXPECT_RECORDS=
+DATA_WAIT_MINUTES=
 PLUGIN_TMP=
 
 step() { printf '\n==> %s\n' "$*"; }
@@ -32,9 +36,13 @@ while [[ $# -gt 0 ]]; do
     --plugin-zip) PLUGIN_ZIP=$(abspath "${2:-}" --plugin-zip); shift 2 ;;
     --fabric-source) FABRIC_SOURCE=$(abspath "${2:-}" --fabric-source); shift 2 ;;
     --expect-records) EXPECT_RECORDS=$2; shift 2 ;;
+    --data-wait-minutes) DATA_WAIT_MINUTES=$2; shift 2 ;;
     *) fail "unknown argument: $1" ;;
   esac
 done
+if [[ -z "$DATA_WAIT_MINUTES" ]]; then
+  if [[ -t 0 && -t 1 ]]; then DATA_WAIT_MINUTES=15; else DATA_WAIT_MINUTES=0; fi
+fi
 MVN_ARGS=(-q -B verify)
 if [[ -n "$PLUGIN_ZIP" ]]; then
   MVN_ARGS+=("-Dpackage.zip=$PLUGIN_ZIP")
@@ -121,6 +129,18 @@ wait_running() {
   [[ -n "$ok" ]] || fail "connector did not reach RUNNING"
 }
 
+assert_not_failed() {
+  local status
+  status=$(curl -sf "$CONNECT/connectors/$NAME/status" || true)
+  if echo "$status" | grep -q '"state":"FAILED"'; then echo "$status"; fail "connector or task FAILED"; fi
+}
+
+# Records on the topic, from its end offsets (reads nothing).
+topic_record_count() {
+  { "${COMPOSE[@]}" exec -T kafka /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server kafka:9092 --topic "$TOPIC" 2>/dev/null || true; } \
+    | tr -d '\r' | awk -F: '$NF ~ /^[0-9]+$/ { s += $NF } END { print s + 0 }'
+}
+
 # Sum of the committed source positions over all partitions (the demo source uses numeric positions).
 # Never fails (prints 0 when nothing is committed yet), so it is safe under set -euo pipefail.
 committed_positions() {
@@ -139,25 +159,63 @@ step "Wait for connector and tasks to be RUNNING"
 wait_running
 
 step "Read $EXPECT_RECORDS record(s) from '$TOPIC'"
+COUNT=0
+if [[ "$DATA_WAIT_MINUTES" -gt 0 ]]; then
+  COUNT=$(topic_record_count)
+  for _ in $(seq 1 30); do [[ "$COUNT" -ge "$EXPECT_RECORDS" ]] && break; sleep 2; COUNT=$(topic_record_count); done
+fi
+if [[ "$DATA_WAIT_MINUTES" -gt 0 && "$COUNT" -lt "$EXPECT_RECORDS" ]]; then
+  # A real source may simply have no data yet. While the connector is healthy, ask the user to create some.
+  printf '\nOnly %s of %s record(s) so far and the connector is RUNNING: the source probably has no new data.\n' "$COUNT" "$EXPECT_RECORDS"
+  echo "Create or change data in the source now (for example insert or update rows, or send messages)."
+  echo "Waiting up to $DATA_WAIT_MINUTES minute(s). Press Ctrl+C to stop."
+  DEADLINE=$(( $(date +%s) + DATA_WAIT_MINUTES * 60 ))
+  LAST=$COUNT
+  while [[ "$COUNT" -lt "$EXPECT_RECORDS" && $(date +%s) -lt $DEADLINE ]]; do
+    sleep 5
+    assert_not_failed
+    COUNT=$(topic_record_count)
+    if [[ "$COUNT" != "$LAST" ]]; then echo "  $COUNT of $EXPECT_RECORDS record(s) received"; LAST=$COUNT; fi
+  done
+fi
 RECORDS=$("${COMPOSE[@]}" exec -T kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:9092 \
   --topic "$TOPIC" --from-beginning --max-messages "$EXPECT_RECORDS" --timeout-ms 60000 --property print.key=true 2>/dev/null || true)
 printf '%s\n' "$RECORDS" | head -n 10 || true
 COUNT=$(printf '%s\n' "$RECORDS" | grep -c . || true)
 [[ "$COUNT" -ge "$EXPECT_RECORDS" ]] || fail "expected $EXPECT_RECORDS record(s) on $TOPIC, got $COUNT. Is the source reachable, and does it have data?"
 
-step "Only the destination topic was written to"
+step "Only the eventstream topic was written to"
 TOPICS=$("${COMPOSE[@]}" exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list \
   | grep -v -E "^(__consumer_offsets|_connect-.*|$TOPIC)$" || true)
 [[ -z "$TOPICS" ]] || fail "unexpected topics: $TOPICS"
 
-if [[ -n "$PLUGIN_ZIP" ]]; then
-  step "Restart the connector: it returns to RUNNING and has committed source offsets"
+OPAQUE_POSITIONS=
+if [[ -z "$PLUGIN_ZIP" ]]; then
+  # The demo source uses numeric positions, which can be checked to advance. Sources with opaque positions (such as
+  # tokens, cursors or replay IDs) may produce nothing new after the restart, so they get the offsets-kept check.
+  for _ in $(seq 1 30); do if has_offsets; then break; fi; sleep 2; done
+  has_offsets || fail "no committed offsets before restart"
+  # Opaque unless every partition's committed position is a string of digits (as in the demo source).
+  OFFSETS_JSON=$(curl -sf "$CONNECT/connectors/$NAME/offsets" || true)
+  N_PARTITIONS=$(printf '%s' "$OFFSETS_JSON" | { grep -o '"partition":{' || true; } | wc -l)
+  N_NUMERIC=$(printf '%s' "$OFFSETS_JSON" | { grep -o '"position":"[0-9][0-9]*"' || true; } | wc -l)
+  if [[ "$N_NUMERIC" -eq 0 || "$N_NUMERIC" -ne "$N_PARTITIONS" ]]; then
+    OPAQUE_POSITIONS=1
+  fi
+fi
+
+if [[ -n "$PLUGIN_ZIP" || -n "$OPAQUE_POSITIONS" ]]; then
+  step "Restart the connector: it returns to RUNNING and keeps its committed source offsets"
+  PARTITIONS_BEFORE=$(curl -sf "$CONNECT/connectors/$NAME/offsets" | grep -o '"partition":{[^}]*}' | sort || true)
   curl -sf -X POST -H 'Content-Type: application/json' "$CONNECT/connectors/$NAME/restart?includeTasks=true" >/dev/null
   sleep 5
   wait_running
   OK=
   for _ in $(seq 1 30); do if has_offsets; then OK=1; break; fi; sleep 2; done
   [[ -n "$OK" ]] || fail "no committed source offsets after restart: the connector would re-read everything after every restart or update"
+  PARTITIONS_AFTER=$(curl -sf "$CONNECT/connectors/$NAME/offsets" | grep -o '"partition":{[^}]*}' | sort || true)
+  LOST=$(comm -23 <(printf '%s\n' "$PARTITIONS_BEFORE") <(printf '%s\n' "$PARTITIONS_AFTER") | grep -v '^$' || true)
+  [[ -z "$LOST" ]] || fail "committed offsets disappeared after restart for: $LOST"
   curl -sf "$CONNECT/connectors/$NAME/offsets" | head -c 500; echo
 else
   step "Restart the connector and check it resumes from its committed offsets and keeps producing"

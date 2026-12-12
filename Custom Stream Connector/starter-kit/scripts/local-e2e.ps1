@@ -10,12 +10,21 @@
   The Fabric settings to test, in the format of local/fabric-source.json (default). Use your own file for -PluginZip
   so that the kit's sample is not overwritten. The connector class is taken from its className.
 .PARAMETER ExpectRecords
-  Records that must arrive on the destination topic (default 1 with -PluginZip, 10 for this project).
+  Records that must arrive on the eventstream topic (default 1 with -PluginZip, 10 for this project).
+.PARAMETER DataWaitMinutes
+  When fewer records arrive within a minute while the connector is RUNNING (a real source with no new data), ask the
+  user to create data in the source and wait up to this many minutes. Default 15 in an interactive terminal, 0 (fail at
+  once) when input or output is redirected, as in CI and agent runs.
 .EXAMPLE
   ./scripts/local-e2e.ps1 -PluginZip C:\Downloads\my-connector.zip -FabricSource C:\my-fabric-source.json -Keep
 #>
-param([switch]$Keep, [string]$PluginZip, [string]$FabricSource, [int]$ExpectRecords = 0)
+param([switch]$Keep, [string]$PluginZip, [string]$FabricSource, [int]$ExpectRecords = 0, [int]$DataWaitMinutes = -1)
 $ErrorActionPreference = 'Stop'
+# Minutes to wait for the user to create source data when too few records arrive. Default: 15 in an interactive
+# terminal, 0 (fail at once) when input or output is redirected, as in CI and agent runs.
+if ($DataWaitMinutes -lt 0) {
+    $DataWaitMinutes = if ([Console]::IsInputRedirected -or [Console]::IsOutputRedirected) { 0 } else { 15 }
+}
 
 $Root = Split-Path -Parent $PSScriptRoot
 $ComposeFile = Join-Path $Root 'local/docker-compose.yml'
@@ -41,6 +50,21 @@ $PluginDir = $null
 function Step($msg) { Write-Host "`n==> $msg" -ForegroundColor Cyan }
 function Fail($msg) { throw "FAILED: $msg" }
 function Compose { docker compose -f $ComposeFile @args; if ($LASTEXITCODE -ne 0) { Fail "docker compose $args" } }
+
+function Assert-NotFailed {
+    try { $status = Invoke-RestMethod "$Connect/connectors/$Name/status" } catch { return }
+    if ((@($status.connector.state) + @($status.tasks.state)) -contains 'FAILED') {
+        $status | ConvertTo-Json -Depth 5 | Write-Host; Fail 'connector or task FAILED'
+    }
+}
+
+# Records on the topic, from its end offsets (reads nothing).
+function Get-TopicRecordCount {
+    $lines = docker compose -f $ComposeFile exec -T kafka /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server kafka:9092 --topic $Topic 2>$null
+    $sum = 0
+    foreach ($l in @($lines)) { if ("$l" -match ':(\d+)\s*$') { $sum += [long]$Matches[1] } }
+    $sum
+}
 
 function Wait-Running {
     $ok = $false
@@ -125,25 +149,55 @@ try {
     Wait-Running
 
     Step "Read $ExpectRecords record(s) from '$Topic'"
+    if ($DataWaitMinutes -gt 0) {
+        $count = Get-TopicRecordCount
+        for ($i = 0; $i -lt 30 -and $count -lt $ExpectRecords; $i++) { Start-Sleep 2; $count = Get-TopicRecordCount }
+    }
+    if ($DataWaitMinutes -gt 0 -and $count -lt $ExpectRecords) {
+        # A real source may simply have no data yet. While the connector is healthy, ask the user to create some.
+        Write-Host ("`nOnly $count of $ExpectRecords record(s) so far and the connector is RUNNING: the source probably has no new data.`n" +
+            "Create or change data in the source now (for example insert or update rows, or send messages).`n" +
+            "Waiting up to $DataWaitMinutes minute(s). Press Ctrl+C to stop.") -ForegroundColor Yellow
+        $deadline = (Get-Date).AddMinutes($DataWaitMinutes)
+        $last = $count
+        while ($count -lt $ExpectRecords -and (Get-Date) -lt $deadline) {
+            Start-Sleep 5
+            Assert-NotFailed
+            $count = Get-TopicRecordCount
+            if ($count -ne $last) { Write-Host "  $count of $ExpectRecords record(s) received"; $last = $count }
+        }
+    }
     $records = docker compose -f $ComposeFile exec -T kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:9092 `
         --topic $Topic --from-beginning --max-messages $ExpectRecords --timeout-ms 60000 --property print.key=true 2>$null
     $records | Select-Object -First 10 | Write-Host
     $count = @($records | Where-Object { $_ }).Count
     if ($count -lt $ExpectRecords) { Fail "expected $ExpectRecords record(s) on $Topic, got $count. Is the source reachable, and does it have data?" }
 
-    Step 'Only the destination topic was written to'
+    Step 'Only the eventstream topic was written to'
     $topics = docker compose -f $ComposeFile exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list
     $unexpected = $topics | Where-Object { $_ -and $_ -notmatch "^(__consumer_offsets|_connect-.*|$Topic)$" }
     if ($unexpected) { Fail "unexpected topics: $unexpected" }
 
-    if ($External) {
-        Step 'Restart the connector: it returns to RUNNING and has committed source offsets'
+    if (-not $External) {
+        # The demo source uses numeric positions, which can be checked to advance. Sources with opaque positions (such
+        # as tokens, cursors or replay IDs) may produce nothing new after the restart, so they get the offsets-kept check.
+        $offsets = @()
+        for ($i = 0; $i -lt 30 -and $offsets.Count -eq 0; $i++) { $offsets = Get-CommittedOffsets; if ($offsets.Count -eq 0) { Start-Sleep 2 } }
+        if ($offsets.Count -eq 0) { Fail 'no committed offsets before restart' }
+        $numeric = -not ($offsets | Where-Object { "$($_.offset.position)" -notmatch '^\d+$' })
+    }
+    if ($External -or -not $numeric) {
+        Step 'Restart the connector: it returns to RUNNING and keeps its committed source offsets'
+        $partitionsBefore = @(Get-CommittedOffsets | ForEach-Object { $_.partition | ConvertTo-Json -Compress })
         Invoke-RestMethod -Method Post -ContentType 'application/json' "$Connect/connectors/$Name/restart?includeTasks=true" | Out-Null
         Start-Sleep 5
         Wait-Running
         $offsets = @()
         for ($i = 0; $i -lt 30 -and $offsets.Count -eq 0; $i++) { $offsets = Get-CommittedOffsets; if ($offsets.Count -eq 0) { Start-Sleep 2 } }
         if ($offsets.Count -eq 0) { Fail 'no committed source offsets after restart: the connector would re-read everything after every restart or update' }
+        $partitionsAfter = @($offsets | ForEach-Object { $_.partition | ConvertTo-Json -Compress })
+        $lost = @($partitionsBefore | Where-Object { $partitionsAfter -notcontains $_ })
+        if ($lost.Count -gt 0) { Fail "committed offsets disappeared after restart for: $($lost -join ', ')" }
         $offsets | Select-Object -First 5 | ConvertTo-Json -Depth 5 -Compress | Write-Host
     } else {
         Step 'Restart the connector and check it resumes from its committed offsets and keeps producing'
