@@ -196,7 +196,7 @@ try {
         for ($i = 0; $i -lt 30 -and $offsets.Count -eq 0; $i++) { $offsets = Get-CommittedOffsets; if ($offsets.Count -eq 0) { Start-Sleep 2 } }
         if ($offsets.Count -eq 0) { Fail 'no committed source offsets after restart: the connector would re-read everything after every restart or update' }
         $partitionsAfter = @($offsets | ForEach-Object { $_.partition | ConvertTo-Json -Compress })
-        $lost = @($partitionsBefore | Where-Object { $partitionsAfter -notcontains $_ })
+        $lost = @($partitionsBefore | Where-Object { $partitionsAfter -cnotcontains $_ })
         if ($lost.Count -gt 0) { Fail "committed offsets disappeared after restart for: $($lost -join ', ')" }
         $offsets | Select-Object -First 5 | ConvertTo-Json -Depth 5 -Compress | Write-Host
     } else {
