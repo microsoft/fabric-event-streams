@@ -411,21 +411,24 @@ With Docker Desktop's Hyper-V backend on Windows, Docker asks once to share `tar
 
 These checks cannot tell you whether a third-party connector follows the rest of the [platform constraints](#platform-constraints), such as how it handles errors and secrets or whether it writes one topic per table. Check those in its documentation, and watch it in the Kafka UI: records written to any topic other than the eventstream topic never arrive, locally or in Fabric, and the task keeps running without an error. Common examples: Debezium CDC connectors (see below); and connectors that emit strings need the JSON Data converter component.
 
-**Debezium CDC connectors.** By default, Debezium writes each table to its own topic (`<topic.prefix>.<schema>.<table>`, or `<topic.prefix>.<database>.<collection>` for MongoDB), even when it captures only one table. Debezium can write every record to the eventstream topic without an SMT. Add all three settings to the source:
+**Debezium CDC connectors.** By default, Debezium writes each table to its own topic (`<topic.prefix>.<schema>.<table>`, or `<topic.prefix>.<database>.<collection>` for MongoDB), even when it captures only one table. Debezium can write every record to the eventstream topic without an SMT. Add all four settings to the source:
 
 | Setting | Value |
 |---|---|
+| `topic.prefix` | `${es_topic}` |
 | `topic.naming.strategy` | `io.debezium.schema.DefaultRegexTopicNamingStrategy` |
 | `topic.regex` | `.*` |
 | `topic.replacement` | `${es_topic}` |
 
 - `topic.replacement` alone has no effect: the default naming strategy ignores it.
+- Schema change events do not go through `topic.regex`: they go to the topic named by `topic.prefix`, so `topic.prefix` must also be `${es_topic}`.
+- Leave heartbeats (`heartbeat.interval.ms`) and transaction metadata (`provide.transaction.metadata`) off: Debezium writes them to their own topics, which the eventstream does not offer.
 - `config()` does not declare `topic.regex` or `topic.replacement`, so add them manually in the Fabric connector settings designer.
 - The record key gets a `__dbz__physicalTableIdentifier` field with the source table.
 - Deletes also produce a tombstone (empty) record; set `tombstones.on.delete=false` to skip it.
 - Rename the connector class (see the next paragraph): Eventstream has built-in Debezium sources, and a package whose connector class has the same name fails in Fabric.
 - Connectors that keep their state only in source offsets (PostgreSQL, MongoDB) need nothing more. Connectors that keep a schema history (MySQL, SQL Server, Oracle, Db2) store it in a Kafka topic by default, which the eventstream does not offer: the task fails with *"Error configuring an instance of KafkaSchemaHistory"*. Store it in Azure Blob Storage instead (see below).
-- Schema change events (DDL) also go to the eventstream topic; set `include.schema.changes=false` to skip them.
+- Schema change events (DDL) go to the topic named by `topic.prefix`, which is the eventstream topic with the settings above; set `include.schema.changes=false` to keep them out of the eventstream. This does not affect the schema history, which Debezium still writes to its own store.
 - Verified with Debezium 3.x: MongoDB locally and in Fabric, MySQL with Azure Blob schema history locally and in Fabric (snapshot, insert, update, delete, `ALTER TABLE`, restart), and PostgreSQL locally.
 
 **Connector class name collision.** If the connector class has the same fully qualified name as a connector built into Eventstream (for example `io.debezium.connector.mysql.MySqlConnector`), the upload and local tests pass, but the eventstream source fails with *"Connector validation failed, please retry the request."* Add an empty subclass with a unique name to the package, list only it in `META-INF/services/org.apache.kafka.connect.source.SourceConnector`, and set **ClassName** to it:
