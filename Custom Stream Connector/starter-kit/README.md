@@ -411,7 +411,9 @@ With Docker Desktop's Hyper-V backend on Windows, Docker asks once to share `tar
 
 These checks cannot tell you whether a third-party connector follows the rest of the [platform constraints](#platform-constraints), such as how it handles errors and secrets or whether it writes one topic per table. Check those in its documentation, and watch it in the Kafka UI: records written to any topic other than the eventstream topic never arrive, locally or in Fabric, and the task keeps running without an error. Common examples: Debezium CDC connectors (see below); and connectors that emit strings need the JSON Data converter component.
 
-**Debezium CDC connectors.** By default, Debezium writes each table to its own topic (`<topic.prefix>.<schema>.<table>`, or `<topic.prefix>.<database>.<collection>` for MongoDB), even when it captures only one table. Debezium can write every record to the eventstream topic without an SMT. Add all four settings to the source:
+**Debezium CDC connectors.** Eventstream has built-in change data capture (CDC) connectors for MySQL, PostgreSQL, SQL Server, Azure SQL Database, Azure SQL Managed Instance, Oracle, MongoDB, and Azure Cosmos DB ([supported sources](https://learn.microsoft.com/fabric/real-time-intelligence/event-streams/add-manage-eventstream-sources#supported-sources)). Use them when they support your database, and use a Debezium connector only for a database that has no built-in connector, such as Db2.
+
+By default, Debezium writes each table to its own topic (`<topic.prefix>.<schema>.<table>`, or `<topic.prefix>.<database>.<collection>` for MongoDB), even when it captures only one table. Debezium can write every record to the eventstream topic without an SMT. Add all four settings to the source:
 
 | Setting | Value |
 |---|---|
