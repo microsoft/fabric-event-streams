@@ -5,7 +5,7 @@ import java.time.Instant;
 /**
  * One item read from the data source.
  *
- * @param key       Optional record key. Records with the same key land on the same destination partition, which
+ * @param key       Optional record key. Records with the same key land on the same partition of the eventstream topic, which
  *                  preserves their relative order. Use {@code null} if ordering does not matter.
  * @param position  The source position of THIS item (for example a sequence number, LSN, cursor or timestamp).
  *                  It is stored as the Kafka Connect source offset and handed back after a restart, so it must

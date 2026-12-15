@@ -34,7 +34,7 @@ Deploying needs `az login` and a workspace on a Fabric (F or P) or trial capacit
 
 | Key | Default | Description |
 |-----|---------|-------------|
-| `topic` | (required) | Destination topic. In Fabric: `${es_topic}`. |
+| `topic` | (required) | Eventstream topic. In Fabric: `${es_topic}`. |
 | `source.endpoint` | (required) | `https://earthquake.usgs.gov`. In Fabric: `${server}`, the connection's server. |
 | `source.api.key` | empty | Optional, sent as `X-API-Key`. USGS does not need it. |
 | `regions` | `global` | Comma-separated regions to stream. |

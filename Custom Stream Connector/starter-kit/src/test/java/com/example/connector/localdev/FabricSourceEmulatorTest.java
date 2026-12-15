@@ -80,7 +80,7 @@ class FabricSourceEmulatorTest {
     void missingTopicIsAnError() throws Exception {
         FabricSourceEmulator e = emulator("[{\"key\":\"a\",\"value\":\"b\"}]", KEY_CONNECTION);
         e.render("es1");
-        assertTrue(e.errors().stream().anyMatch(m -> m.contains("destination topic")), e.errors().toString());
+        assertTrue(e.errors().stream().anyMatch(m -> m.contains("eventstream topic")), e.errors().toString());
     }
 
     @Test

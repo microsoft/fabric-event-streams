@@ -154,7 +154,7 @@ public final class FabricSourceEmulator {
         }
 
         if (!topicProvided) {
-            errors.add("The destination topic is never provided: set your topic key to ${es_topic} in configurations.");
+            errors.add("The eventstream topic is never provided: set your topic key to ${es_topic} in configurations.");
         }
 
         String className = text(source, "className");

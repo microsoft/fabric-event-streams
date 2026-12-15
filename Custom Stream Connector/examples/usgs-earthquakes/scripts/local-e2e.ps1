@@ -10,7 +10,7 @@
   The Fabric settings to test, in the format of local/fabric-source.json (default). Use your own file for -PluginZip
   so that the kit's sample is not overwritten. The connector class is taken from its className.
 .PARAMETER ExpectRecords
-  Records that must arrive on the destination topic (default 1 with -PluginZip, 10 for this project).
+  Records that must arrive on the eventstream topic (default 1 with -PluginZip, 10 for this project).
 .EXAMPLE
   ./scripts/local-e2e.ps1 -PluginZip C:\Downloads\my-connector.zip -FabricSource C:\my-fabric-source.json -Keep
 #>
@@ -131,7 +131,7 @@ try {
     $count = @($records | Where-Object { $_ }).Count
     if ($count -lt $ExpectRecords) { Fail "expected $ExpectRecords record(s) on $Topic, got $count. Is the source reachable, and does it have data?" }
 
-    Step 'Only the destination topic was written to'
+    Step 'Only the eventstream topic was written to'
     $topics = docker compose -f $ComposeFile exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list
     $unexpected = $topics | Where-Object { $_ -and $_ -notmatch "^(__consumer_offsets|_connect-.*|$Topic)$" }
     if ($unexpected) { Fail "unexpected topics: $unexpected" }

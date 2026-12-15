@@ -72,7 +72,7 @@ class PlatformContractTest {
     @Test
     void topicIsARequiredStringConfig() {
         ConfigDef.ConfigKey topic = new StarterSourceConnector().config().configKeys().get(StarterSourceConnectorConfig.TOPIC_CONFIG);
-        assertNotNull(topic, "A 'topic' config is required: the service does not inject the destination topic");
+        assertNotNull(topic, "A 'topic' config is required: the service does not inject the eventstream topic");
         assertEquals(ConfigDef.Type.STRING, topic.type);
         assertEquals(ConfigDef.NO_DEFAULT_VALUE, topic.defaultValue, "'topic' must not have a default value");
     }
@@ -167,9 +167,9 @@ class PlatformContractTest {
         assertFalse(records.isEmpty(), "Expected the connector to produce records with the test config");
         for (SourceRecord record : records) {
             assertEquals(TestSupport.TEST_TOPIC, record.topic(),
-                    "Every record must go to the configured topic; the destination has exactly one topic");
+                    "Every record must go to the configured topic; the eventstream has exactly one topic");
             assertNull(record.kafkaPartition(),
-                    "Do not hard-code destination partitions; the partition count is owned by the destination. Use the record key.");
+                    "Do not hard-code partitions; the partition count is owned by the eventstream topic. Use the record key.");
             assertOffsetMapIsSerializable("sourcePartition", record.sourcePartition());
             assertOffsetMapIsSerializable("sourceOffset", record.sourceOffset());
             assertValueShapeMatchesDataConverter(record);
