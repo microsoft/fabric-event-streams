@@ -4,6 +4,12 @@ A complete custom connector built with the [custom connector starter kit](../../
 
 Use it as a reference for what a finished connector looks like. To build your own, start from the starter kit, not from this copy. The build, tests, scripts and local environment are the kit's, with the package renamed and the template's "you edit here" comments removed.
 
+## Try it without building
+
+To try the connector in Fabric without installing Java or Maven, download `usgs-earthquake-source-connector-<version>.zip` from the latest [USGS earthquake example release](https://github.com/microsoft/fabric-event-streams/releases?q=usgs-earthquakes&expanded=true), and then follow [Deploy to Fabric](#deploy-to-fabric). The [example's workflow](../../../.github/workflows/usgs-earthquakes-example.yml) builds each release from the tagged source after `mvn verify` passes. To check the download, compare the output of `Get-FileHash <zip>` (PowerShell) or `sha256sum <zip>` with the `.sha256` file in the release.
+
+The package is a sample for evaluation. It isn't supported for production use.
+
 ## What it shows
 
 | Kit concept | In this example |
@@ -67,7 +73,7 @@ With `--keep`, open Kafka UI and go to **Topics** > `eventstream-target` > **Mes
 
 ## Deploy to Fabric
 
-Upload `target/usgs-earthquake-source-connector-1.0.0.zip` as described in the kit's [Package and upload to Fabric](../../starter-kit/README.md#package-and-upload-to-fabric), then set the package version settings:
+Upload `target/usgs-earthquake-source-connector-1.0.0.zip`, or the zip from a [release](#try-it-without-building), as described in the kit's [Package and upload to Fabric](../../starter-kit/README.md#package-and-upload-to-fabric), then set the package version settings:
 
 | Setting | Value |
 |---------|-------|
@@ -85,3 +91,5 @@ $cred = [pscredential]::new('anonymous', (ConvertTo-SecureString 'none' -AsPlain
 ./scripts/deploy-fabric.ps1 -WorkspaceId <workspace-id> -ConnectorName 'USGS Earthquakes' `
     -Server https://earthquake.usgs.gov -Credential $cred -EventstreamName usgs_earthquakes
 ```
+
+With a downloaded release, add `-PackagePath <path-to-zip> -FabricSource local/fabric-source.json`, because there's no local build for the script to find.
