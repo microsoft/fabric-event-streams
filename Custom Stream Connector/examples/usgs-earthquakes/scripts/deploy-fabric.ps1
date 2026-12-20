@@ -155,7 +155,9 @@ if ($ConnectionId) {
         if (-not $ApiKey) { Fail '-ApiKey is required for -AuthType Key.' }
         $credentials = @{ credentialType = 'Key'; key = (PlainText $ApiKey) }
     }
-    if (-not $ConnectionName) { $ConnectionName = "$EventstreamName-connection" }
+    # Connection names are unique across the tenant, so the default includes the workspace to allow the same
+    # eventstream name in other workspaces.
+    if (-not $ConnectionName) { $ConnectionName = "$EventstreamName-connection-$($WorkspaceId.Substring(0, 8))" }
     $connection = Invoke-Fabric Post '/connections' @{
         connectivityType  = 'ShareableCloud'
         displayName       = $ConnectionName
