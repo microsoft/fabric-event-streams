@@ -74,7 +74,7 @@ jobs:
           staging="target/bundle/$bundle"
           mkdir -p "$staging/scripts" "$staging/local" target/release
           cp "target/$zip" target/fabric/fabric-settings.md "$staging/"
-          cp scripts/deploy-fabric.ps1 "$staging/scripts/"
+          cp scripts/deploy-fabric.ps1 scripts/custom_stream_connector.svg "$staging/scripts/"
           cp local/fabric-source.json "$staging/local/"
           sed "s/{version}/$version/g" release/deploy-bundle-README.md > "$staging/README.md"
           (cd target/bundle && zip -qr "../release/$bundle.zip" "$bundle")

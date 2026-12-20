@@ -8,6 +8,7 @@ This bundle deploys the [USGS earthquake example connector](https://github.com/m
 | `fabric-settings.md` | The settings to set in Fabric after the script runs. |
 | `local/fabric-source.json` | Class name, connector configurations, and data converter that the script uses. |
 | `scripts/deploy-fabric.ps1` | Uploads the package, and creates the connection and the eventstream. |
+| `scripts/custom_stream_connector.svg` | The connector icon that the script uploads with the package. It's the default icon that Fabric uses. |
 
 ## Prerequisites
 

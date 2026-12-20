@@ -43,6 +43,7 @@ param(
     [string]$ConnectorName,
     [string]$Description = '',
     [string]$PackagePath,
+    # Icon (SVG) shown for the connector in Fabric. Default: scripts/custom_stream_connector.svg, the Fabric default icon.
     [string]$IconPath,
     [string]$PackageVersion = 'v1',
 
@@ -121,6 +122,9 @@ if ($ItemId) {
         @{ path = "CustomConnectorPackages/$PackageVersion/$($package.Name)"
            payload = (B64 ([IO.File]::ReadAllBytes($package.FullName))); payloadType = 'InlineBase64' }
     )
+    # Without an icon part the eventstream canvas shows an empty source icon, so default to the icon the Fabric UI uses.
+    $defaultIcon = Join-Path $PSScriptRoot 'custom_stream_connector.svg'
+    if (-not $IconPath -and (Test-Path $defaultIcon)) { $IconPath = $defaultIcon }
     if ($IconPath) {
         $icon = Get-Item $IconPath
         $parts += @{ path = "resources/$($icon.Name)"; payload = (B64 ([IO.File]::ReadAllBytes($icon.FullName))); payloadType = 'InlineBase64' }

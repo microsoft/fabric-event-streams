@@ -43,7 +43,8 @@ usgs-earthquake-deploy-bundle-<version>/
 ├── local/
 │   └── fabric-source.json                          Class name, connector configurations, and data converter that the script uses.
 └── scripts/
-    └── deploy-fabric.ps1                           Uploads the package, and creates the connection and the eventstream.
+    ├── deploy-fabric.ps1                           Uploads the package, and creates the connection and the eventstream.
+    └── custom_stream_connector.svg                 The connector icon that the script uploads. It's the default icon that Fabric uses.
 ```
 
 You need PowerShell 7, the Azure CLI, and a Fabric workspace on a Fabric (F or P) or trial capacity. To use it:
