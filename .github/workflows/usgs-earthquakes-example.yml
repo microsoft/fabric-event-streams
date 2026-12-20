@@ -1,6 +1,7 @@
 # Builds and tests the USGS earthquake example connector. Pushing a tag such as usgs-earthquakes-v1.0.0 also publishes
-# the Fabric upload package (zip) and its SHA-256 checksum as a GitHub release, so customers can try the connector
-# without installing Java or Maven. The tag version must match <version> in the example's pom.xml.
+# a GitHub release, so customers can try the connector without installing Java or Maven. The release has the connector
+# package (the zip to upload to Fabric) and a deploy bundle (the package, deploy-fabric.ps1 and its settings), each with
+# a SHA-256 checksum. The tag version must match <version> in the example's pom.xml.
 name: USGS earthquake example
 
 on:
@@ -23,6 +24,7 @@ permissions:
 env:
   EXAMPLE_DIR: Custom Stream Connector/examples/usgs-earthquakes
   ARTIFACT_ID: usgs-earthquake-source-connector
+  BUNDLE_ID: usgs-earthquake-deploy-bundle
 
 jobs:
   build:
@@ -33,9 +35,9 @@ jobs:
     outputs:
       version: ${{ steps.package.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
@@ -45,7 +47,7 @@ jobs:
       - name: Build and test
         run: mvn -B -ntp verify
 
-      - name: Prepare package
+      - name: Prepare release files
         id: package
         run: |
           version=$(mvn -B -q -ntp help:evaluate -Dexpression=project.version -DforceStdout)
@@ -54,19 +56,30 @@ jobs:
             exit 1
           fi
           zip="$ARTIFACT_ID-$version.zip"
-          cd target
-          test -f "$zip"
-          sha256sum "$zip" > "$zip.sha256"
-          cat "$zip.sha256"
+          bundle="$BUNDLE_ID-$version"
+          test -f "target/$zip"
+
+          # The deploy bundle holds the same connector package plus what deploy-fabric.ps1 needs, in the repo's layout.
+          rm -rf target/bundle target/release
+          staging="target/bundle/$bundle"
+          mkdir -p "$staging/scripts" "$staging/local" target/release
+          cp "target/$zip" target/fabric/fabric-settings.md "$staging/"
+          cp scripts/deploy-fabric.ps1 "$staging/scripts/"
+          cp local/fabric-source.json "$staging/local/"
+          sed "s/{version}/$version/g" release/deploy-bundle-README.md > "$staging/README.md"
+          (cd target/bundle && zip -qr "../release/$bundle.zip" "$bundle")
+
+          cp "target/$zip" target/release/
+          cd target/release
+          for f in "$zip" "$bundle.zip"; do sha256sum "$f" > "$f.sha256"; done
+          cat ./*.sha256
+          unzip -l "$bundle.zip"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
-          name: usgs-earthquakes-package
-          path: |
-            ${{ env.EXAMPLE_DIR }}/target/${{ env.ARTIFACT_ID }}-${{ steps.package.outputs.version }}.zip
-            ${{ env.EXAMPLE_DIR }}/target/${{ env.ARTIFACT_ID }}-${{ steps.package.outputs.version }}.zip.sha256
-            ${{ env.EXAMPLE_DIR }}/target/fabric/fabric-settings.md
+          name: usgs-earthquakes-release
+          path: ${{ env.EXAMPLE_DIR }}/target/release/
           if-no-files-found: error
 
   release:
@@ -76,9 +89,9 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
-          name: usgs-earthquakes-package
+          name: usgs-earthquakes-release
 
       - name: Create release
         env:
@@ -86,16 +99,25 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
         run: |
           zip="$ARTIFACT_ID-$VERSION.zip"
+          bundle="$BUNDLE_ID-$VERSION.zip"
           readme="https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/Custom%20Stream%20Connector/examples/usgs-earthquakes/README.md"
           cat > notes.md <<EOF
-          Fabric upload package for the [USGS earthquake example connector]($readme), built from \`$GITHUB_REF_NAME\` after \`mvn verify\` passed.
+          The [USGS earthquake example connector]($readme), built from \`$GITHUB_REF_NAME\` after \`mvn verify\` passed.
 
           This is a sample for evaluation. It isn't supported for production use. To build your own connector, start from the [custom connector starter kit](https://github.com/$GITHUB_REPOSITORY/tree/main/Custom%20Stream%20Connector/starter-kit).
 
-          To deploy it, follow [Deploy to Fabric]($readme#deploy-to-fabric).
+          ## Which file do I need?
 
-          SHA-256: \`$(cut -d' ' -f1 "$zip.sha256")\`
+          | Download | Use it when |
+          |----------|-------------|
+          | \`$zip\` | You want to do each step yourself in the Fabric UI: upload this file to a custom stream connector item, design its settings, and add it to an eventstream. See [Connector package]($readme#connector-package). |
+          | \`$bundle\` | You want a running eventstream with one command. Extract it and run \`scripts/deploy-fabric.ps1\`. See [Deploy bundle]($readme#deploy-bundle). Don't upload the bundle itself to Fabric. |
+
+          ## SHA-256
+
+          - \`$zip\`: \`$(cut -d' ' -f1 "$zip.sha256")\`
+          - \`$bundle\`: \`$(cut -d' ' -f1 "$bundle.sha256")\`
           EOF
-          gh release create "$GITHUB_REF_NAME" "$zip" "$zip.sha256" \
+          gh release create "$GITHUB_REF_NAME" "$zip" "$zip.sha256" "$bundle" "$bundle.sha256" \
             --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "USGS earthquake example connector $VERSION" --notes-file notes.md

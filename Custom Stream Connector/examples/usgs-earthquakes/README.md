@@ -6,9 +6,74 @@ Use it as a reference for what a finished connector looks like. To build your ow
 
 ## Try it without building
 
-To try the connector in Fabric without installing Java or Maven, download `usgs-earthquake-source-connector-<version>.zip` from the latest [USGS earthquake example release](https://github.com/microsoft/fabric-event-streams/releases?q=usgs-earthquakes&expanded=true), and then follow [Deploy to Fabric](#deploy-to-fabric). The [example's workflow](../../../.github/workflows/usgs-earthquakes-example.yml) builds each release from the tagged source after `mvn verify` passes. To check the download, compare the output of `Get-FileHash <zip>` (PowerShell) or `sha256sum <zip>` with the `.sha256` file in the release.
+Each [USGS earthquake example release](https://github.com/microsoft/fabric-event-streams/releases?q=usgs-earthquakes&expanded=true) has two downloads, so you can try the connector in Fabric without installing Java or Maven. The [example's workflow](../../../.github/workflows/usgs-earthquakes-example.yml) builds both from the tagged source after `mvn verify` passes. The packages are samples for evaluation. They aren't supported for production use.
 
-The package is a sample for evaluation. It isn't supported for production use.
+| Download | Use it when |
+|----------|-------------|
+| `usgs-earthquake-source-connector-<version>.zip` | You want to do each step yourself in the Fabric UI: upload the connector, design its settings, and add it to an eventstream. This is how you deploy any connector package, so it's the best way to learn the flow. |
+| `usgs-earthquake-deploy-bundle-<version>.zip` | You want a running eventstream with one command. A script uploads the connector, and creates the connection and the eventstream with the Fabric REST API. |
+
+Each download has a `.sha256` file. To check a download, compare the output of `Get-FileHash <zip>` (PowerShell) or `sha256sum <zip>` with it. The comparison isn't case-sensitive.
+
+### Connector package
+
+The connector package is the file you upload to Fabric. Don't extract it.
+
+| File | Purpose |
+|------|---------|
+| `usgs-earthquake-source-connector-<version>.jar` | The connector, `com.contoso.earthquake.UsgsEarthquakeSourceConnector`. |
+| `json-<version>.jar` | The JSON library the connector uses. |
+
+To use it:
+
+1. Upload the ZIP file to a custom stream connector item, as described in [Upload and manage custom stream connectors](https://learn.microsoft.com/fabric/real-time-intelligence/event-streams/custom-connector-upload-manage). Fabric finds the connector class and fills the settings designer from the connector's settings.
+1. In the package version settings, set the values in [Fabric settings](#fabric-settings).
+1. Create a connection with server `https://earthquake.usgs.gov` and Basic authentication with placeholder values, for example `anonymous` and `none`. Fabric connections need credentials, but USGS doesn't use them.
+1. Add the connector as a source in an eventstream, and select the connection. Data preview shows earthquakes from the last `start.lookback.minutes` right away.
+
+### Deploy bundle
+
+The deploy bundle contains the connector package and the script that deploys it.
+
+```text
+usgs-earthquake-deploy-bundle-<version>/
+├── README.md                                       Steps to run the script.
+├── usgs-earthquake-source-connector-<version>.zip  The connector package that the script uploads.
+├── fabric-settings.md                              The settings to set in Fabric after the script runs.
+├── local/
+│   └── fabric-source.json                          Class name, connector configurations, and data converter that the script uses.
+└── scripts/
+    └── deploy-fabric.ps1                           Uploads the package, and creates the connection and the eventstream.
+```
+
+You need PowerShell 7, the Azure CLI, and a Fabric workspace on a Fabric (F or P) or trial capacity. To use it:
+
+1. Extract the bundle, and open PowerShell in the extracted folder.
+1. Sign in with `az login`.
+1. Run the script:
+
+   ```powershell
+   $cred = [pscredential]::new('anonymous', (ConvertTo-SecureString 'none' -AsPlainText -Force))
+   ./scripts/deploy-fabric.ps1 -WorkspaceId <workspace-id> -ConnectorName 'USGS Earthquakes' `
+       -PackagePath ./usgs-earthquake-source-connector-<version>.zip `
+       -Server https://earthquake.usgs.gov -Credential $cred -EventstreamName usgs_earthquakes
+   ```
+
+1. The REST API can't set package version settings, so set the values in [Fabric settings](#fabric-settings) in the custom stream connector item. Without them, the eventstream still receives events, but data preview doesn't work.
+
+To change the regions, magnitude, or lookback, edit `configurations` in `local/fabric-source.json` before you run the script.
+
+Don't upload the deploy bundle itself to Fabric. It isn't a connector package, so the upload fails.
+
+### Fabric settings
+
+| Setting | Value |
+|---------|-------|
+| Data converter component | **JSON** |
+| Support data preview | **Yes**. Queries have no side effects. |
+| Default value of `topic` | `${es_topic}` |
+| Default value of `source.endpoint` | `${server}` |
+| `value.converter.schemas.enable` | `false`. Add this setting in the settings designer, because it isn't one of the connector's own settings. Without it, each event comes wrapped in a JSON schema envelope. |
 
 ## What it shows
 
@@ -73,23 +138,12 @@ With `--keep`, open Kafka UI and go to **Topics** > `eventstream-target` > **Mes
 
 ## Deploy to Fabric
 
-Upload `target/usgs-earthquake-source-connector-1.0.0.zip`, or the zip from a [release](#try-it-without-building), as described in the kit's [Package and upload to Fabric](../../starter-kit/README.md#package-and-upload-to-fabric), then set the package version settings:
+After you build, `target/usgs-earthquake-source-connector-<version>.zip` is the [connector package](#connector-package). In the Fabric UI, follow the same steps as for a downloaded package (see also the kit's [Package and upload to Fabric](../../starter-kit/README.md#package-and-upload-to-fabric)), and set the [Fabric settings](#fabric-settings).
 
-| Setting | Value |
-|---------|-------|
-| Data converter component | **JSON** |
-| Support data preview | Yes: queries have no side effects, and a new source reads the last `start.lookback.minutes`, so preview shows events right away |
-| Default value of `topic` | `${es_topic}` |
-| Default value of `source.endpoint` | `${server}` |
-
-Create a connection with server `https://earthquake.usgs.gov`. Fabric connections need credentials, so use Basic authentication with placeholder values (for example `anonymous` / `none`). Add the source with ClassName `com.contoso.earthquake.UsgsEarthquakeSourceConnector` and the configurations from `local/fabric-source.json`.
-
-With the REST API (see the kit's [Deploy with the Fabric REST API](../../starter-kit/README.md#deploy-with-the-fabric-rest-api)), one run uploads the package and creates the connection and eventstream. The script passes the JSON converter from `local/fabric-source.json`. Set the package version settings above in Fabric too, to enable data preview.
+With the REST API (see the kit's [Deploy with the Fabric REST API](../../starter-kit/README.md#deploy-with-the-fabric-rest-api)), one run uploads the package and creates the connection and eventstream. The script finds the package of the last build, and passes the JSON converter from `local/fabric-source.json`. Set the [Fabric settings](#fabric-settings) in Fabric too, to enable data preview.
 
 ```powershell
 $cred = [pscredential]::new('anonymous', (ConvertTo-SecureString 'none' -AsPlainText -Force))
 ./scripts/deploy-fabric.ps1 -WorkspaceId <workspace-id> -ConnectorName 'USGS Earthquakes' `
     -Server https://earthquake.usgs.gov -Credential $cred -EventstreamName usgs_earthquakes
 ```
-
-With a downloaded release, add `-PackagePath <path-to-zip> -FabricSource local/fabric-source.json`, because there's no local build for the script to find.
