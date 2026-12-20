@@ -18,7 +18,13 @@ Use it as a reference for what a finished connector looks like. To build your ow
 
 ## Build this with an AI agent
 
-This prompt, given to a coding agent (GitHub Copilot, Claude Code, ...) in a fresh copy of the starter kit, produced a working connector in one run: `mvn verify` and the local end-to-end test passed without further help.
+An agent is optional: you can build a connector by hand from the kit and its README. An agent is a fast way to write the source-specific code, because the kit gives it the platform rules to follow in [`AGENTS.md`](../../starter-kit/AGENTS.md), and the tests that prove the result works (`mvn verify` and `scripts/local-e2e`). For more prompts, including a step-by-step approach, see the kit's [Work with an AI agent](../../starter-kit/README.md#work-with-an-ai-agent).
+
+To build this example with an agent:
+
+1. Copy the [`starter-kit`](../../starter-kit) folder to a new folder. Don't start from this example: it's already finished, and it doesn't include `AGENTS.md`.
+1. Start your coding agent, for example GitHub Copilot or Claude Code, in the new folder (the one with `pom.xml` and `AGENTS.md`). Most agents read `AGENTS.md` automatically; Claude Code reads it through `CLAUDE.md`.
+1. Give it this prompt. In one run, it produced a working connector: `mvn verify` and the local end-to-end test passed without further help.
 
 > Implement a source connector for the USGS earthquake event service (https://earthquake.usgs.gov/fdsnws/event/1/) in this repository. Read AGENTS.md first. It should read earthquakes as GeoJSON, oldest first, using Java's HttpClient, with no authentication (keep an optional API key), and treat regions (global, conus, japan, ...) with bounding boxes as source partitions. Use the event time plus the event ID as the position, so restarts neither skip nor repeat events with the same timestamp. Output JSON structs. Keep the demo client working. Finish only when `mvn verify` and `scripts/local-e2e` pass.
 
