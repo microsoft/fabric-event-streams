@@ -55,6 +55,12 @@ fi
 unset PLUGIN_DIR
 
 cleanup() {
+  local rc=$?
+  # On failure, show the worker log before the containers are removed (in CI there is no other chance to read it).
+  if [[ $rc -ne 0 && -n "$("${COMPOSE[@]}" ps -aq connect 2>/dev/null)" ]]; then
+    printf '\n==> Kafka Connect logs (last 300 lines)\n' >&2
+    "${COMPOSE[@]}" logs connect --no-color --tail 300 >&2 || true
+  fi
   if [[ "$KEEP" == "--keep" ]]; then return; fi
   "${COMPOSE[@]}" down -v >/dev/null 2>&1 || true
   [[ -z "$PLUGIN_TMP" ]] || rm -rf "$PLUGIN_TMP"

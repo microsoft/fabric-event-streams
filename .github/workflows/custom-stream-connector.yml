@@ -53,10 +53,6 @@ jobs:
       - name: Build, test and run end to end
         run: bash scripts/local-e2e.sh
 
-      - name: Show Kafka Connect logs
-        if: failure()
-        run: docker compose -f local/docker-compose.yml logs connect --tail 300 || true
-
       - name: Prepare USGS release files
         if: matrix.project == env.USGS_DIR
         run: |
