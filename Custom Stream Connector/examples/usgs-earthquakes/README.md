@@ -27,7 +27,7 @@ The connector package is the file you upload to Fabric. Don't extract it.
 To use it:
 
 1. Upload the ZIP file to a custom stream connector item, as described in [Upload and manage custom stream connectors](https://learn.microsoft.com/fabric/real-time-intelligence/event-streams/custom-connector-upload-manage). Fabric finds the connector class and fills the settings designer from the connector's settings.
-1. In the package version settings, set the values in [Fabric settings](#fabric-settings).
+1. In the package version settings, set the values in [Fabric settings](#fabric-settings): select the **Data converter component** and turn on **Support data preview**, set the default values of `topic` and `source.endpoint`, and add the `value.converter.schemas.enable` setting with the default value `false`. Fabric doesn't create that last setting from the connector, because it belongs to the data converter, not the connector.
 1. Create a connection with server `https://earthquake.usgs.gov` and Basic authentication with placeholder values, for example `anonymous` and `none`. Fabric connections need credentials, but USGS doesn't use them.
 1. Add the connector as a source in an eventstream, and select the connection. Data preview shows earthquakes from the last `start.lookback.minutes` right away.
 
