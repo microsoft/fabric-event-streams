@@ -6,7 +6,7 @@ Use it as a reference for what a finished connector looks like. To build your ow
 
 ## Try it without building
 
-Each [USGS earthquake example release](https://github.com/microsoft/fabric-event-streams/releases?q=usgs-earthquakes&expanded=true) has two downloads, so you can try the connector in Fabric without installing Java or Maven. The [example's workflow](../../../.github/workflows/usgs-earthquakes-example.yml) builds both from the tagged source after `mvn verify` passes. The packages are samples for evaluation. They aren't supported for production use.
+Each [USGS earthquake example release](https://github.com/microsoft/fabric-event-streams/releases?q=usgs-earthquakes&expanded=true) has two downloads, so you can try the connector in Fabric without installing Java or Maven. The [connector workflow](../../../.github/workflows/custom-stream-connector.yml) builds both from the tagged source after `mvn verify` and the local end-to-end test pass, and the connector package is the one the end-to-end test ran. The packages are samples for evaluation. They aren't supported for production use.
 
 | Download | Use it when |
 |----------|-------------|

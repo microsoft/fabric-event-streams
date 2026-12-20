@@ -1,39 +1,46 @@
-# Builds and tests the USGS earthquake example connector. Pushing a tag such as usgs-earthquakes-v1.0.0 also publishes
-# a GitHub release, so customers can try the connector without installing Java or Maven. The release has the connector
-# package (the zip to upload to Fabric) and a deploy bundle (the package, deploy-fabric.ps1 and its settings), each with
-# a SHA-256 checksum. The tag version must match <version> in the example's pom.xml.
-name: USGS earthquake example
+# Tests the custom stream connector starter kit and its examples: for each project, scripts/local-e2e.sh runs
+# 'mvn verify' (unit, contract and package tests, the Fabric settings emulation, and the Fabric upload checks), then runs
+# the built package in Kafka Connect, reads its records, and checks that it resumes after a restart.
+#
+# Pushing a tag such as usgs-earthquakes-v1.0.0 also publishes a GitHub release of the USGS earthquake example, so
+# customers can try it without installing Java or Maven. The release has the connector package (the zip to upload to
+# Fabric) and a deploy bundle (the package, deploy-fabric.ps1 and its settings), each with a SHA-256 checksum. The
+# package is the one the end-to-end test ran. The tag version must match <version> in the example's pom.xml.
+name: Custom stream connector
 
 on:
   push:
     branches: [main]
     paths:
-      - 'Custom Stream Connector/examples/usgs-earthquakes/**'
-      - '.github/workflows/usgs-earthquakes-example.yml'
+      - 'Custom Stream Connector/**'
+      - '.github/workflows/custom-stream-connector.yml'
     tags:
       - 'usgs-earthquakes-v*'
   pull_request:
     paths:
-      - 'Custom Stream Connector/examples/usgs-earthquakes/**'
-      - '.github/workflows/usgs-earthquakes-example.yml'
+      - 'Custom Stream Connector/**'
+      - '.github/workflows/custom-stream-connector.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 env:
-  EXAMPLE_DIR: Custom Stream Connector/examples/usgs-earthquakes
+  USGS_DIR: examples/usgs-earthquakes
   ARTIFACT_ID: usgs-earthquake-source-connector
   BUNDLE_ID: usgs-earthquake-deploy-bundle
 
 jobs:
-  build:
+  test:
+    name: test (${{ matrix.project }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [starter-kit, examples/usgs-earthquakes]
     defaults:
       run:
-        working-directory: ${{ env.EXAMPLE_DIR }}
-    outputs:
-      version: ${{ steps.package.outputs.version }}
+        working-directory: Custom Stream Connector/${{ matrix.project }}
     steps:
       - uses: actions/checkout@v7
 
@@ -43,12 +50,15 @@ jobs:
           java-version: '17'
           cache: maven
 
-      # Unit, contract and package tests. PackageDiscoveryIT loads the built zip the way Fabric does on upload.
-      - name: Build and test
-        run: mvn -B -ntp verify
+      - name: Build, test and run end to end
+        run: bash scripts/local-e2e.sh
 
-      - name: Prepare release files
-        id: package
+      - name: Show Kafka Connect logs
+        if: failure()
+        run: docker compose -f local/docker-compose.yml logs connect --tail 300 || true
+
+      - name: Prepare USGS release files
+        if: matrix.project == env.USGS_DIR
         run: |
           version=$(mvn -B -q -ntp help:evaluate -Dexpression=project.version -DforceStdout)
           if [[ "$GITHUB_REF" == refs/tags/usgs-earthquakes-v* && "${GITHUB_REF_NAME#usgs-earthquakes-v}" != "$version" ]]; then
@@ -72,19 +82,20 @@ jobs:
           cp "target/$zip" target/release/
           cd target/release
           for f in "$zip" "$bundle.zip"; do sha256sum "$f" > "$f.sha256"; done
+          echo "$version" > version.txt
           cat ./*.sha256
           unzip -l "$bundle.zip"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v7
+        if: matrix.project == env.USGS_DIR
         with:
           name: usgs-earthquakes-release
-          path: ${{ env.EXAMPLE_DIR }}/target/release/
+          path: Custom Stream Connector/${{ env.USGS_DIR }}/target/release/
           if-no-files-found: error
 
   release:
     if: startsWith(github.ref, 'refs/tags/usgs-earthquakes-v')
-    needs: build
+    needs: test
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -96,13 +107,13 @@ jobs:
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.build.outputs.version }}
         run: |
-          zip="$ARTIFACT_ID-$VERSION.zip"
-          bundle="$BUNDLE_ID-$VERSION.zip"
+          version=$(cat version.txt)
+          zip="$ARTIFACT_ID-$version.zip"
+          bundle="$BUNDLE_ID-$version.zip"
           readme="https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/Custom%20Stream%20Connector/examples/usgs-earthquakes/README.md"
           cat > notes.md <<EOF
-          The [USGS earthquake example connector]($readme), built from \`$GITHUB_REF_NAME\` after \`mvn verify\` passed.
+          The [USGS earthquake example connector]($readme), built from \`$GITHUB_REF_NAME\` after \`mvn verify\` and the local end-to-end test passed.
 
           This is a sample for evaluation. It isn't supported for production use. To build your own connector, start from the [custom connector starter kit](https://github.com/$GITHUB_REPOSITORY/tree/main/Custom%20Stream%20Connector/starter-kit).
 
@@ -120,4 +131,4 @@ jobs:
           EOF
           gh release create "$GITHUB_REF_NAME" "$zip" "$zip.sha256" "$bundle" "$bundle.sha256" \
             --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "USGS earthquake example connector $VERSION" --notes-file notes.md
+            --title "USGS earthquake example connector $version" --notes-file notes.md
