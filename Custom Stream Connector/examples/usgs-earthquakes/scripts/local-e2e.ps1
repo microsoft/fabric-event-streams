@@ -69,6 +69,7 @@ function Get-CommittedPositions {
 }
 
 
+$passed = $false
 try {
     if ($External) { Step "Fabric settings emulation and package checks for $PluginZip (this project is not built)" }
     else { Step 'Build, unit/contract tests, Fabric emulation and package checks' }
@@ -159,11 +160,17 @@ try {
         Write-Host "committed positions advanced after restart: $before -> $after"
     }
 
+    $passed = $true
     Write-Host "`nPASSED." -ForegroundColor Green
     Write-Host "`nSettings to enter in Fabric (target/fabric/fabric-settings.md):`n"
     Get-Content (Join-Path $Root 'target/fabric/fabric-settings.md') | Write-Host
 }
 finally {
+    # On failure, show the worker log before the containers are removed.
+    if (-not $passed -and (docker compose -f $ComposeFile ps -aq connect 2>$null)) {
+        Write-Host "`n==> Kafka Connect logs (last 300 lines)"
+        docker compose -f $ComposeFile logs connect --no-color --tail 300
+    }
     if ($Keep) {
         Write-Host "Containers left running. Kafka UI: http://localhost:$(if ($env:KAFKA_UI_PORT) { $env:KAFKA_UI_PORT } else { 8080 })"
         if ($PluginDir) {

@@ -77,7 +77,8 @@ Already have a connector zip (open-source or from a vendor)? See [Test an existi
 ├── local/                                   Docker Compose environment emulating the service (Java 17 worker, limits).
 ├── src/test/java/.../localdev/              FabricSourceEmulator: applies Fabric's processing to fabric-source.json.
 ├── scripts/local-e2e.{sh,ps1}               Local end-to-end verification.
-└── scripts/deploy-fabric.ps1                Optional: upload and deploy to Fabric with the REST API.
+├── scripts/deploy-fabric.ps1                Optional: upload and deploy to Fabric with the REST API.
+└── scripts/custom_stream_connector.svg      Default connector icon that deploy-fabric.ps1 uploads. ← replace with yours (or pass -IconPath)
 ```
 
 ## Platform constraints
@@ -693,7 +694,7 @@ By default the script deploys what you last tested locally: the package and the 
 
 | Step | Request | Notes |
 |------|---------|-------|
-| 1. Upload the package | `POST /v1/workspaces/{workspaceId}/items` with `"type": "CustomStreamConnector"` and a definition | Definition parts: `connector.json` (`{"connectorDescription": "...", "defaultVersion": "v1"}`), `CustomConnectorPackages/v1/<package>.zip` and optionally `resources/<icon>.svg`. Upload a new version with [Update Item Definition](https://learn.microsoft.com/rest/api/fabric/core/items/update-item-definition): it replaces the whole definition, so send the existing parts (from Get Item Definition) plus `CustomConnectorPackages/v2/...`, and set `defaultVersion` to `v2`. |
+| 1. Upload the package | `POST /v1/workspaces/{workspaceId}/items` with `"type": "CustomStreamConnector"` and a definition | Definition parts: `connector.json` (`{"connectorDescription": "...", "defaultVersion": "v1"}`), `CustomConnectorPackages/v1/<package>.zip`, and `resources/<icon>.svg`. Include the icon: without it, the eventstream canvas shows an empty source icon. The script uploads `scripts/custom_stream_connector.svg`, the default icon that the Fabric UI uses, unless you pass `-IconPath`. Upload a new version with [Update Item Definition](https://learn.microsoft.com/rest/api/fabric/core/items/update-item-definition): it replaces the whole definition, so send the existing parts (from Get Item Definition) plus `CustomConnectorPackages/v2/...`, and set `defaultVersion` to `v2`. |
 | 2. Create a connection | `POST /v1/connections` | `connectivityType`: `ShareableCloud`. `connectionDetails`: `type` `CustomStreamSource`, `creationMethod` `CustomStreamSource.Contents`, parameter `server`. Credential types: `Basic` or `Key`. There is no anonymous option; for sources without authentication, use placeholder Basic credentials. |
 | 3. Create the eventstream | `POST /v1/workspaces/{workspaceId}/items` with `"type": "Eventstream"` and an `eventstream.json` definition part | A source of type `CustomStreamConnector` (below), and a `DefaultStream` whose `inputNodes` contains the source. |
 
