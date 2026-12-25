@@ -308,8 +308,10 @@ export class EarthquakeDeployer {
 
   private async request(method: string, path: string, body?: any): Promise<any> {
     const res = await this.raw(method, path, body);
-    if (res.status === 200 || res.status === 201) return res.json();
-    return undefined;
+    if (res.status !== 200 && res.status !== 201) return undefined;
+    // Some APIs, such as DELETE, return 200 with an empty body.
+    const text = await res.text();
+    return text ? JSON.parse(text) : undefined;
   }
 
   private async raw(method: string, pathOrUrl: string, body?: any): Promise<Response> {
