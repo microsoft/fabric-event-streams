@@ -1,0 +1,36 @@
+{
+  "name": "EarthquakeMonitor",
+  "version": "1.100",
+  "displayName": "EarthquakeMonitorItem_DisplayName",
+  "displayNamePlural": "EarthquakeMonitorItem_DisplayName_Plural",
+  "editor": {
+    "path": "/EarthquakeMonitorItem-editor"
+  },
+  "icon": {
+    "name": "assets/images/EarthquakeMonitorItem_Icon.png"
+  },
+  "activeIcon": {
+    "name": "assets/images/EarthquakeMonitorItem_Icon.png"
+  },
+  "contextMenuItems": [],
+  "quickActionItems": [],
+  "supportedInMonitoringHub": true,
+  "supportedInDatahubL1": true,
+  "editorTab": {
+    "onDeactivate": "item.tab.onDeactivate",
+    "canDeactivate": "item.tab.canDeactivate",
+    "canDestroy": "item.tab.canDestroy",
+    "onDestroy": "item.tab.onDestroy",
+    "onDelete": "item.tab.onDelete"
+  },
+  "createItemDialogConfig": {
+    "onCreationFailure": {
+      "action": "item.onCreationFailure"
+    },
+    "onCreationSuccess": {
+      "action": "item.onCreationSuccess"
+    }
+  }
+}
+
+

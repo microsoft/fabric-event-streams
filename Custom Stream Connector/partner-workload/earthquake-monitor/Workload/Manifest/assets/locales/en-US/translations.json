@@ -1,0 +1,16 @@
+{
+    "Workload_Display_Name": "Contoso Earthquake Insights",
+    "Workload_Full_Display_Name": "Contoso Earthquake Insights",
+    "Workload_Description": "Stream earthquakes from USGS into Fabric in minutes, with a connector, eventstream, KQL database and dashboard set up for you.",
+    "Workload_Hub_Slogan": "Real-time earthquake data in your workspace, ready to query.",
+    "Workload_Hub_Description": "Contoso Earthquake Insights sets up a complete real-time pipeline for USGS earthquake data in your workspace.\n\n**You get:**\n\n• A custom stream connector with the USGS earthquake connector preloaded.\n• An eventstream that runs the connector and writes to a KQL database.\n• A KQL table and function ready to query.\n• A Real-Time dashboard with a map, counts and the latest earthquakes.",
+    "Workload_Hub_GetStarted_1_Title": "About the USGS connector",
+    "Workload_Hub_GetStarted_1_Sub_Title": "Custom stream connector",
+    "Workload_Hub_GetStarted_1_Description": "The connector that this workload deploys, with its source and settings.",
+    "HelloWorldItem_DisplayName": "Hello World",
+    "HelloWorldItem_DisplayName_Plural": "Hello Worlds",
+    "HelloWorldItem_Description": "A Hello World Item to start your Dev Experience",
+    "EarthquakeMonitorItem_DisplayName": "Earthquake Monitor",
+    "EarthquakeMonitorItem_DisplayName_Plural": "Earthquake Monitors",
+    "EarthquakeMonitorItem_Description": "Stream USGS earthquakes into an eventstream, KQL database and dashboard."
+}
