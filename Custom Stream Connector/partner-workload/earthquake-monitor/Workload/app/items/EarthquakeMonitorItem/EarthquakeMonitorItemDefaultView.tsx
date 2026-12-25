@@ -6,11 +6,21 @@ import {
 import { ArrowClockwise20Regular, Delete20Regular, Open20Regular } from "@fluentui/react-icons";
 import { WorkloadClientAPI } from "@ms-fabric/workload-client";
 import { ItemEditorDefaultView } from "../../components/ItemEditor";
-import { navigateToItem } from "../../controller/NavigationController";
+import { callNavigationNavigate, navigateToItem } from "../../controller/NavigationController";
 import { EarthquakeMonitorItemDefinition } from "./EarthquakeMonitorItemDefinition";
 import { EarthquakeDeployer } from "./EarthquakeDeployer";
 import { DeleteItemsDialog, KIND_LABEL } from "./EarthquakeMonitorItemCleanup";
 import "./EarthquakeMonitorItem.scss";
+
+// Fabric web routes for item types that the starter kit's navigateToItem maps incorrectly.
+const ITEM_ROUTES: Record<string, string> = { CustomStreamConnector: "customconnectors", KQLDatabase: "databases" };
+
+function openItem(workloadClient: WorkloadClientAPI, workspaceId: string, r: { id: string; type?: string; displayName: string }) {
+  const route = ITEM_ROUTES[r.type ?? ""];
+  return route
+    ? callNavigationNavigate(workloadClient, "host", `/groups/${workspaceId}/${route}/${r.id}`)
+    : navigateToItem(workloadClient, { id: r.id, type: r.type, workspaceId, displayName: r.displayName } as any);
+}
 
 interface Props {
   workloadClient: WorkloadClientAPI;
@@ -71,7 +81,7 @@ export function EarthquakeMonitorItemDefaultView({ workloadClient, workspaceId, 
                 <TableCell>{r.displayName}</TableCell>
                 <TableCell>{r.type && (
                   <Button size="small" appearance="subtle" icon={<Open20Regular />}
-                    onClick={() => navigateToItem(workloadClient, { id: r.id, type: r.type, workspaceId, displayName: r.displayName } as any)}>
+                    onClick={() => openItem(workloadClient, workspaceId, r)}>
                     Open
                   </Button>)}
                 </TableCell>
