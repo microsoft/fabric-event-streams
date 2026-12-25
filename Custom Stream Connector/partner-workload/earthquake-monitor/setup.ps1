@@ -74,7 +74,28 @@ $app = $app.Replace($importAnchor, $importAnchor + $nl + 'import { EarthquakeMon
 $app = $app.Replace($routeAnchor, $route + $routeAnchor)
 [IO.File]::WriteAllText($appPath, $app)
 
+# Webpack's default minifier compresses in two passes (compress.passes = 2). For this workload, that produces a production
+# bundle where React never renders, so a published item shows a blank page. Minify with a single pass instead.
+$webpackPath = Join-Path $Workload 'webpack.config.js'
+$webpack = Get-Content $webpackPath -Raw
+$requireAnchor = 'const HtmlWebpackPlugin = require("html-webpack-plugin");'
+$outputAnchor = [regex]"(?m)^(        publicPath: '/',\r?\n    },)(\r?\n)"
+if (-not $webpack.Contains($requireAnchor) -or -not $outputAnchor.IsMatch($webpack)) {
+    throw "webpack.config.js doesn't have the expected content. Use toolkit commit $ToolkitCommit."
+}
+$nl = if ($webpack.Contains("`r`n")) { "`r`n" } else { "`n" }
+$optimization = @(
+    '    optimization: {',
+    '        // A single compress pass. The default two passes produce a bundle that renders a blank item page.',
+    '        minimizer: [new TerserPlugin({ terserOptions: { compress: { passes: 1 } } })],',
+    '    },'
+) -join $nl
+$webpack = $webpack.Replace($requireAnchor, $requireAnchor + $nl + 'const TerserPlugin = require("terser-webpack-plugin");')
+$webpack = $outputAnchor.Replace($webpack, { param($m) $m.Groups[1].Value + $nl + $optimization + $m.Groups[2].Value }, 1)
+[IO.File]::WriteAllText($webpackPath, $webpack)
+
 # The item uses newer Fluent UI icons. The dev server needs express, which the toolkit doesn't declare.
+# terser-webpack-plugin is for the webpack.config.js change above; webpack already uses it, but doesn't expose it.
 # @types/minimatch 6 is an empty stub that breaks the TypeScript build, so keep the version that has types.
 $packagePath = Join-Path $Workload 'package.json'
 $patch = @'
@@ -83,6 +104,7 @@ const file = process.argv[1];
 const pkg = JSON.parse(fs.readFileSync(file, "utf8"));
 pkg.dependencies["@fluentui/react-icons"] = "^2.0.348";
 pkg.devDependencies.express = "^4.21.2";
+pkg.devDependencies["terser-webpack-plugin"] = "^5.3.10";
 pkg.devDependencies = Object.fromEntries(Object.entries(pkg.devDependencies).sort(([a], [b]) => a.localeCompare(b)));
 pkg.overrides = { ...pkg.overrides, "@types/minimatch": "5.1.2" };
 pkg.pnpm = { ...pkg.pnpm, overrides: { ...pkg.pnpm?.overrides, "@types/minimatch": "5.1.2" } };

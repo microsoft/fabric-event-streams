@@ -48,7 +48,11 @@ earthquake-monitor/
 
 The connector package isn't in this folder. `setup.ps1` downloads it from the [USGS earthquake example release](https://github.com/microsoft/fabric-event-streams/releases/tag/usgs-earthquakes-v1.0.0) and checks its SHA-256 hash.
 
-`setup.ps1` also makes two small changes to toolkit files: it adds the item's editor route to `app/App.tsx`, and in `package.json` it updates `@fluentui/react-icons` and adds `express`, which the toolkit's dev server uses.
+`setup.ps1` also makes small changes to three toolkit files:
+
+- `app/App.tsx`: adds the item's editor route.
+- `package.json`: updates `@fluentui/react-icons`, adds `express` for the toolkit's dev server, and adds `terser-webpack-plugin` for the next change.
+- `webpack.config.js`: minifies the production build in a single pass. With webpack's default of two passes, the published item opens as a blank page with no error. Developer mode doesn't minify the code, so it isn't affected.
 
 ## Prerequisites
 
