@@ -75,6 +75,13 @@
             <version>${slf4j.version}</version>
             <scope>test</scope>
         </dependency>
+        <dependency>
+            <!-- Reads .tar and .tar.gz packages in the package checks, like the service's upload check. -->
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-compress</artifactId>
+            <version>1.28.0</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
@@ -222,8 +229,9 @@
         <!--
           Check a connector package you did NOT build here (open-source or third-party) without changing this project:
             mvn verify -Dpackage.zip=/path/to/connector.zip -Dfabric.source=/path/to/fabric-source.json
+          The package can be any format Fabric accepts: .zip, .tar.gz, .tgz, .tar, .jar, or .jar.gz.
           Runs only the Fabric settings emulation (FabricSourceEmulator) and the package checks (PackageDiscoveryIT)
-          against that zip, with the service's rules: JARs may be in folders; bundled Kafka/SLF4J JARs are warnings.
+          against that package, with the service's rules: JARs may be in folders; bundled Kafka/SLF4J JARs are warnings.
           This project's unit tests and its own package are skipped, and target/plugin is untouched.
           scripts/local-e2e.ps1 -PluginZip and local-e2e.sh with the plugin-zip option run this and then the local end-to-end test.
         -->
@@ -248,7 +256,7 @@
                         <artifactId>maven-failsafe-plugin</artifactId>
                         <configuration>
                             <systemPropertyVariables>
-                                <!-- Check the zip like the service does; report packaging hygiene as warnings. -->
+                                <!-- Check the package like the service does; report packaging hygiene as warnings. -->
                                 <package.external>true</package.external>
                             </systemPropertyVariables>
                         </configuration>
@@ -268,7 +276,7 @@
                                 <id>clean-plugin-dir</id>
                                 <configuration>
                                     <target combine.self="override">
-                                        <fail message="package.zip not found: ${package.zip}">
+                                        <fail message="package not found: ${package.zip}">
                                             <condition>
                                                 <not>
                                                     <available file="${package.zip}"/>

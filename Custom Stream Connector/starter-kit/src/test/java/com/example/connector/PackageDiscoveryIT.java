@@ -1,5 +1,7 @@
 package com.example.connector;
 
+import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
+import org.apache.commons.compress.archivers.tar.TarArchiveInputStream;
 import org.apache.kafka.connect.connector.Connector;
 import org.apache.kafka.connect.source.SourceConnector;
 import org.junit.jupiter.api.BeforeAll;
@@ -25,6 +27,7 @@ import java.util.ServiceLoader;
 import java.util.Set;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
+import java.util.zip.GZIPInputStream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -34,15 +37,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Runs after {@code mvn verify} has built the upload zip and replays what the service does when the package is
- * uploaded to Fabric: load every JAR in the zip in an isolated class loader, discover concrete {@link SourceConnector}
- * classes (ServiceLoader first, JAR scanning as fallback) and require EXACTLY ONE. Fabric rejects the upload with
- * "must contain exactly one package configuration. Found N." otherwise.
+ * uploaded to Fabric: load every JAR in the package in an isolated class loader, discover concrete
+ * {@link SourceConnector} classes (ServiceLoader first, JAR scanning as fallback) and require EXACTLY ONE. Fabric
+ * rejects the upload with "must contain exactly one package configuration. Found N." otherwise.
  *
- * <p>Like the service, JARs are taken from anywhere in the zip (folders such as {@code name/lib/} are fine) and
- * flattened by file name. For this project's own build, the zip must also be flat and free of Kafka/SLF4J JARs: good
- * hygiene that the kit's packaging guarantees. For a package built elsewhere ({@code -Dpackage.external=true}, set by
- * {@code local-e2e -PluginZip}), those are reported as warnings in {@value #WARNINGS_FILE} instead, because Fabric
- * accepts and runs such packages.</p>
+ * <p>The package can be in any format that Fabric accepts, chosen by its file extension: {@code .zip},
+ * {@code .tar.gz} or {@code .tgz}, {@code .tar}, a single {@code .jar}, or a single JAR compressed as
+ * {@code .jar.gz}. Like the service, JARs are taken from anywhere in an archive (folders such as {@code name/lib/} are
+ * fine) and flattened by file name. For this project's own build, the zip must also be flat and free of Kafka/SLF4J
+ * JARs: good hygiene that the kit's packaging guarantees. For a package built elsewhere
+ * ({@code -Dpackage.external=true}, set by {@code local-e2e -PluginZip}), those are reported as warnings in
+ * {@value #WARNINGS_FILE} instead, because Fabric accepts and runs such packages.</p>
  */
 class PackageDiscoveryIT {
 
@@ -91,15 +96,11 @@ class PackageDiscoveryIT {
     @Test
     void packageDoesNotBundleKafka() throws IOException {
         List<String> bundled = new ArrayList<>();
-        try (ZipInputStream in = new ZipInputStream(Files.newInputStream(findUploadZip()))) {
-            ZipEntry entry;
-            while ((entry = in.getNextEntry()) != null) {
-                String name = entry.getName().substring(entry.getName().lastIndexOf('/') + 1);
-                if (name.matches(RUNTIME_PROVIDED_JAR)) {
-                    bundled.add(entry.getName());
-                }
+        forEachJar(findUploadZip(), (path, in) -> {
+            if (fileName(path).matches(RUNTIME_PROVIDED_JAR)) {
+                bundled.add(path);
             }
-        }
+        });
         if (external()) {
             for (String jar : bundled) {
                 warn(jar.contains("slf4j-api")
@@ -127,27 +128,86 @@ class PackageDiscoveryIT {
         return zip;
     }
 
-    /** Like the service: every JAR anywhere in the zip, flattened by file name (a later duplicate replaces an earlier one). */
-    private static List<Path> extractJars(Path zip, Path dir) throws IOException {
+    /** Like the service: every JAR anywhere in the package, flattened by file name (a later duplicate replaces an earlier one). */
+    private static List<Path> extractJars(Path pkg, Path dir) throws IOException {
         List<Path> jars = new ArrayList<>();
         Set<String> names = new HashSet<>();
-        try (ZipInputStream in = new ZipInputStream(Files.newInputStream(zip))) {
-            ZipEntry entry;
-            while ((entry = in.getNextEntry()) != null) {
-                if (!entry.isDirectory() && entry.getName().toLowerCase(Locale.ROOT).endsWith(".jar")) {
-                    String name = Path.of(entry.getName()).getFileName().toString();
-                    Path target = dir.resolve(name);
-                    Files.copy(in, target, StandardCopyOption.REPLACE_EXISTING);
-                    if (names.add(name)) {
-                        jars.add(target);
-                    } else {
-                        warn("More than one " + name + " in the package. Fabric's upload check keeps only the last "
-                                + "one, while the runtime loads all of them. Keep a single copy.");
+        forEachJar(pkg, (path, in) -> {
+            String name = fileName(path);
+            Path target = dir.resolve(name);
+            Files.copy(in, target, StandardCopyOption.REPLACE_EXISTING);
+            if (names.add(name)) {
+                jars.add(target);
+            } else {
+                warn("More than one " + name + " in the package. Fabric's upload check keeps only the last "
+                        + "one, while the runtime loads all of them. Keep a single copy.");
+            }
+        });
+        return jars;
+    }
+
+    @FunctionalInterface
+    private interface JarVisitor {
+        void visit(String path, InputStream in) throws IOException;
+    }
+
+    /**
+     * Calls the visitor for every JAR in the package, with its path in the archive. The format comes from the file
+     * extension, in the same order as the service's upload check. The runtime then extracts the package the same way
+     * (unzip, tar, or gunzip) into its plugin folder.
+     */
+    private static void forEachJar(Path pkg, JarVisitor visitor) throws IOException {
+        String name = pkg.getFileName().toString().toLowerCase(Locale.ROOT);
+        if (name.endsWith(".jar")) {
+            try (InputStream in = Files.newInputStream(pkg)) {
+                visitor.visit(pkg.getFileName().toString(), in);
+            }
+        } else if (name.endsWith(".zip")) {
+            try (ZipInputStream in = new ZipInputStream(Files.newInputStream(pkg))) {
+                ZipEntry entry;
+                while ((entry = in.getNextEntry()) != null) {
+                    if (!entry.isDirectory() && isJar(entry.getName())) {
+                        visitor.visit(entry.getName(), in);
                     }
                 }
             }
+        } else if (name.endsWith(".tar.gz") || name.endsWith(".tgz")) {
+            try (TarArchiveInputStream in = new TarArchiveInputStream(new GZIPInputStream(Files.newInputStream(pkg)))) {
+                forEachTarJar(in, visitor);
+            }
+        } else if (name.endsWith(".tar")) {
+            try (TarArchiveInputStream in = new TarArchiveInputStream(Files.newInputStream(pkg))) {
+                forEachTarJar(in, visitor);
+            }
+        } else if (name.endsWith(".gz")) {
+            // The runtime gunzips <name>.gz to <name>, and Kafka Connect loads it only if <name> ends with .jar.
+            String jar = pkg.getFileName().toString().substring(0, name.length() - ".gz".length());
+            assertTrue(isJar(jar), "A .gz package must be a single compressed JAR named <name>.jar.gz: the runtime "
+                    + "unpacks " + pkg.getFileName() + " to " + jar + ", which Kafka Connect does not load.");
+            try (InputStream in = new GZIPInputStream(Files.newInputStream(pkg))) {
+                visitor.visit(jar, in);
+            }
+        } else {
+            throw new AssertionError(pkg.getFileName() + " is not a supported package. Use a .zip, .tar.gz, .tgz, "
+                    + ".tar, .jar, or .jar.gz file.");
         }
-        return jars;
+    }
+
+    private static void forEachTarJar(TarArchiveInputStream in, JarVisitor visitor) throws IOException {
+        TarArchiveEntry entry;
+        while ((entry = in.getNextEntry()) != null) {
+            if (entry.isFile() && isJar(entry.getName())) {
+                visitor.visit(entry.getName(), in);
+            }
+        }
+    }
+
+    private static boolean isJar(String path) {
+        return path.toLowerCase(Locale.ROOT).endsWith(".jar");
+    }
+
+    private static String fileName(String path) {
+        return path.substring(path.lastIndexOf('/') + 1);
     }
 
     /**

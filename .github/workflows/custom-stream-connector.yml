@@ -53,6 +53,20 @@ jobs:
       - name: Build, test and run end to end
         run: bash scripts/local-e2e.sh
 
+      # Fabric also accepts .tar.gz, .tgz, .tar, .jar and .jar.gz packages, and JARs in folders. Run the package just
+      # built again, repacked as a .tar.gz with a top-level folder (the layout of many open-source releases), through
+      # the external package path: the format-aware package checks and the runtime-like extraction.
+      - name: Run the package as a .tar.gz with a folder
+        if: matrix.project == 'starter-kit'
+        run: |
+          zip=$(tr -d '\r\n' < target/fabric/package-path.txt)
+          name=$(basename "$zip" .zip)
+          rm -rf target/formats && mkdir -p "target/formats/$name"
+          unzip -q "$zip" -d "target/formats/$name"
+          tar -czf "target/formats/$name.tar.gz" -C target/formats "$name"
+          tar -tzf "target/formats/$name.tar.gz"
+          bash scripts/local-e2e.sh --plugin-zip "target/formats/$name.tar.gz"
+
       - name: Prepare USGS release files
         if: matrix.project == env.USGS_DIR
         run: |
