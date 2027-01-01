@@ -2,9 +2,10 @@
 # Local end-to-end check: build -> start Kafka + Connect -> validate config -> run connector -> read records.
 # Usage: ./scripts/local-e2e.sh [--keep] [--plugin-zip <zip>] [--fabric-source <json>] [--expect-records <n>]
 #   --keep            leave the containers running for manual testing, with the Kafka UI on http://localhost:8080
-#   --plugin-zip      test a prebuilt connector package (open-source or third-party zip) instead of this project. This
-#                     project's code is not built or tested; only the Fabric settings emulation and the package checks
-#                     run, then the same local test.
+#   --plugin-zip      test a prebuilt connector package (open-source or third-party) instead of this project, in any
+#                     format Fabric accepts: .zip, .tar.gz, .tgz, .tar, .jar, or .jar.gz. This project's code is not
+#                     built or tested; only the Fabric settings emulation and the package checks run, then the same
+#                     local test.
 #   --fabric-source   the Fabric settings to test (default local/fabric-source.json). Use your own file with
 #                     --plugin-zip so that the kit's sample is not overwritten. The connector class is its className.
 #   --expect-records  records that must arrive on the eventstream topic (default 1 with --plugin-zip, 10 otherwise)
@@ -73,6 +74,8 @@ else step "Build, unit/contract tests, Fabric emulation and package checks"; fi
 (cd "$ROOT" && mvn "${MVN_ARGS[@]}") || fail "mvn verify (see the errors above: package checks or Fabric settings)"
 # The exact package checked (mvn writes its path; never an older zip left in target/).
 ZIP=$(tr -d '\r\n' < "$ROOT/target/fabric/package-path.txt")
+# On Windows (Git Bash), Maven writes a Windows path (C:\...), which GNU tar reads as a remote host:path archive.
+if command -v cygpath >/dev/null 2>&1; then ZIP=$(cygpath -u "$ZIP"); fi
 [[ -f "$ZIP" ]] || fail "package not found: $ZIP"
 echo "$ZIP"
 if [[ -f "$ROOT/target/fabric/package-warnings.txt" ]]; then
@@ -91,7 +94,16 @@ if [[ -n "$PLUGIN_ZIP" ]]; then
   # random folder name would ask (and block) on every run.
   PLUGIN_TMP="$ROOT/target/plugin-zip"
   rm -rf "$PLUGIN_TMP" && mkdir -p "$PLUGIN_TMP"
-  (cd "$PLUGIN_TMP" && jar xf "$ZIP")
+  # Like the runtime: extract by file extension (the package checks above already rejected other formats).
+  ZIP_NAME=$(basename "$ZIP")
+  case "$(printf '%s' "$ZIP_NAME" | tr '[:upper:]' '[:lower:]')" in
+    *.jar) cp "$ZIP" "$PLUGIN_TMP/" ;;
+    *.zip) (cd "$PLUGIN_TMP" && jar xf "$ZIP") ;;
+    *.tar.gz|*.tgz) tar -xzf "$ZIP" -C "$PLUGIN_TMP" ;;
+    *.tar) tar -xf "$ZIP" -C "$PLUGIN_TMP" ;;
+    *.gz) gunzip -c "$ZIP" > "$PLUGIN_TMP/${ZIP_NAME%.*}" ;;
+    *) fail "unsupported package format: $ZIP_NAME" ;;
+  esac
   PLUGIN_DIR=$PLUGIN_TMP
   # Docker on Windows (Git Bash) needs a Windows path for the bind mount.
   if command -v cygpath >/dev/null 2>&1; then PLUGIN_DIR=$(cygpath -m "$PLUGIN_TMP"); fi

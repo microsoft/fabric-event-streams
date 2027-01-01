@@ -4,8 +4,9 @@
 .PARAMETER Keep
   Leave the containers running for manual testing, with the Kafka UI on http://localhost:8080 (KAFKA_UI_PORT).
 .PARAMETER PluginZip
-  Test a prebuilt connector package (open-source or third-party zip) instead of this project. This project's code is
-  not built or tested; only the Fabric settings emulation and the package checks run, then the same local test.
+  Test a prebuilt connector package (open-source or third-party) instead of this project, in any format Fabric
+  accepts: .zip, .tar.gz, .tgz, .tar, .jar, or .jar.gz. This project's code is not built or tested; only the Fabric
+  settings emulation and the package checks run, then the same local test.
 .PARAMETER FabricSource
   The Fabric settings to test, in the format of local/fabric-source.json (default). Use your own file for -PluginZip
   so that the kit's sample is not overwritten. The connector class is taken from its className.
@@ -116,7 +117,26 @@ try {
         # random folder name would ask (and block) on every run.
         $PluginDir = Join-Path $Root 'target/plugin-zip'
         if (Test-Path $PluginDir) { Remove-Item -Recurse -Force $PluginDir }
-        Expand-Archive -Path $Zip.FullName -DestinationPath $PluginDir
+        New-Item -ItemType Directory -Path $PluginDir | Out-Null
+        # Like the runtime: extract by file extension (the package checks above already rejected other formats).
+        $PackageName = $Zip.Name.ToLowerInvariant()
+        if ($PackageName.EndsWith('.jar')) {
+            Copy-Item $Zip.FullName $PluginDir
+        } elseif ($PackageName.EndsWith('.zip')) {
+            Expand-Archive -Path $Zip.FullName -DestinationPath $PluginDir
+        } elseif ($PackageName.EndsWith('.tar.gz') -or $PackageName.EndsWith('.tgz') -or $PackageName.EndsWith('.tar')) {
+            tar -xf $Zip.FullName -C $PluginDir
+            if ($LASTEXITCODE -ne 0) { Fail "tar could not extract $($Zip.Name)" }
+        } elseif ($PackageName.EndsWith('.gz')) {
+            $source = [IO.File]::OpenRead($Zip.FullName)
+            try {
+                $gzip = New-Object IO.Compression.GZipStream($source, [IO.Compression.CompressionMode]::Decompress)
+                $target = [IO.File]::Create((Join-Path $PluginDir $Zip.BaseName))
+                try { $gzip.CopyTo($target) } finally { $target.Dispose(); $gzip.Dispose() }
+            } finally { $source.Dispose() }
+        } else {
+            Fail "unsupported package format: $($Zip.Name)"
+        }
         $env:PLUGIN_DIR = $PluginDir
         Write-Host "PLUGIN_DIR=$PluginDir"
     }
