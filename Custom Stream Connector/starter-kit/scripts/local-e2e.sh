@@ -74,6 +74,8 @@ else step "Build, unit/contract tests, Fabric emulation and package checks"; fi
 (cd "$ROOT" && mvn "${MVN_ARGS[@]}") || fail "mvn verify (see the errors above: package checks or Fabric settings)"
 # The exact package checked (mvn writes its path; never an older zip left in target/).
 ZIP=$(tr -d '\r\n' < "$ROOT/target/fabric/package-path.txt")
+# On Windows (Git Bash), Maven writes a Windows path (C:\...), which GNU tar reads as a remote host:path archive.
+if command -v cygpath >/dev/null 2>&1; then ZIP=$(cygpath -u "$ZIP"); fi
 [[ -f "$ZIP" ]] || fail "package not found: $ZIP"
 echo "$ZIP"
 if [[ -f "$ROOT/target/fabric/package-warnings.txt" ]]; then
